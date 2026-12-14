@@ -23,7 +23,7 @@ fi
 PLUGINS=(
   coreelements app typefindfunctions playback autodetect
   videoparsersbad rtp rtpmanager udp
-  libav audioconvert audioresample audioparsers volume
+  libav audioconvert audioresample audioparsers volume level
   wasapi wasapi2 directsound
   videoconvertscale videoconvert videoscale videofilter
   jpeg imagefreeze pango d3d11 d3d12 opengl
