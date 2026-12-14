@@ -5,6 +5,15 @@ draggable window drawn as an iPhone 14 Pro (Dynamic Island, side buttons, rounde
 display), showing the phone's screen over **AirPlay Screen Mirroring** with sound,
 and forwarding your **mouse and keyboard** to the phone.
 
+## Quick install (no build tools needed)
+
+1. Open the repository's **Releases** page and download **`iPhone Desktop Setup x.y.z.exe`** (or the portable `iPhone Desktop x.y.z.exe`).
+2. Run it. If Windows SmartScreen warns about an unknown publisher (the app isn't code-signed), click **More info → Run anyway**.
+3. On first start Windows asks to allow **uxplay** through the firewall: tick **Private networks** → **Allow**.
+4. On the iPhone: Control Center → Screen Mirroring → **iPhone Desktop**.
+
+The AirPlay receiver (UxPlay + GStreamer) is already inside. Everything below is only needed to build it yourself or to set up mouse/keyboard control (section 5).
+
 ```
 iPhone ──AirPlay (Wi-Fi)──▶ UxPlay.exe ──RTP/H.264 on 127.0.0.1──▶ Electron ──WebCodecs (GPU)──▶ <canvas> in the frame
    ▲                         └─ audio ─▶ WASAPI speakers
