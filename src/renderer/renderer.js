@@ -1,0 +1,323 @@
+'use strict';
+/* global H264Player, KeyboardState */
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const content = $('content');
+const canvas = $('video');
+const camera = $('camera');
+const lock = $('lock');
+
+const state = {
+  orientation: 'portrait',
+  settings: {},
+  ux: { state: 'starting' },
+  hid: { serial: false, ble: false },
+  active: false,
+  calibrating: false,
+  cameraStream: null
+};
+
+// ---------------- layout ----------------
+
+function applyScale() {
+  const landscape = state.orientation === 'landscape';
+  const k = landscape ? window.innerWidth / 918 : window.innerWidth / 464;
+  document.documentElement.style.setProperty('--k', String(k));
+  stage.classList.toggle('landscape', landscape);
+  stage.classList.toggle('portrait', !landscape);
+}
+window.addEventListener('resize', applyScale);
+
+window.iphone.on('layout', ({ orientation }) => {
+  state.orientation = orientation;
+  applyScale();
+});
+
+// ---------------- clock on the lock screen ----------------
+
+function tick() {
+  const now = new Date();
+  const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+  $('lockTime').textContent = time;
+  $('sbTime').textContent = time;
+  $('lockDate').textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+}
+tick();
+setInterval(tick, 5000);
+
+// ---------------- video: AirPlay ----------------
+
+const player = new H264Player(canvas, {
+  onFirstFrame: () => updateView(),
+  onSize: (w, h) => window.iphone.reportOrientation(w > h ? 'landscape' : 'portrait'),
+  onError: () => window.iphone.decoderError()
+});
+
+if (typeof VideoDecoder === 'undefined') {
+  toast('This Electron build has no WebCodecs H.264 decoder.');
+}
+
+window.iphone.on('video-frame', (f) => {
+  if (state.settings.videoSource && state.settings.videoSource !== 'airplay') return;
+  player.feed(f);
+});
+window.iphone.on('video-reset', () => { player.reset(); updateView(); });
+window.iphone.on('video-activity', ({ active }) => { state.active = active; updateView(); });
+
+// ---------------- video: capture card / virtual camera ----------------
+
+async function listVideoDevices() {
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const vids = devs.filter(d => d.kind === 'videoinput').map(d => ({ deviceId: d.deviceId, label: d.label }));
+    window.iphone.reportVideoDevices(vids);
+  } catch (_) { /* no devices */ }
+}
+navigator.mediaDevices.addEventListener('devicechange', listVideoDevices);
+listVideoDevices();
+
+async function applyVideoSource() {
+  const src = state.settings.videoSource || 'airplay';
+  if (state.cameraStream) { state.cameraStream.getTracks().forEach(t => t.stop()); state.cameraStream = null; }
+  camera.srcObject = null;
+  if (src !== 'airplay') {
+    try {
+      state.cameraStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { deviceId: { exact: src }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } }
+      });
+      camera.srcObject = state.cameraStream;
+      listVideoDevices(); // labels become available after permission
+    } catch (e) {
+      toast('Could not open capture device: ' + e.message);
+    }
+  }
+  updateView();
+}
+camera.addEventListener('resize', () => {
+  if (camera.videoWidth) window.iphone.reportOrientation(camera.videoWidth > camera.videoHeight ? 'landscape' : 'portrait');
+});
+
+// ---------------- status / view ----------------
+
+function setDot(id, cls) { const d = $(id); d.className = 'dot ' + (cls || ''); }
+
+function mirroringVisible() {
+  const src = state.settings.videoSource || 'airplay';
+  if (src !== 'airplay') return !!state.cameraStream;
+  return player.hasFrame && state.ux.state === 'connected';
+}
+
+function updateView() {
+  const src = state.settings.videoSource || 'airplay';
+  const showMirror = mirroringVisible();
+  canvas.classList.toggle('hidden', !(showMirror && src === 'airplay'));
+  camera.classList.toggle('hidden', !(showMirror && src !== 'airplay'));
+  lock.classList.toggle('hidden', showMirror);
+  stage.classList.toggle('mirroring', showMirror);
+  $('signal').classList.toggle('hidden', !(showMirror && src === 'airplay' && !state.active));
+  content.classList.toggle('controllable', controllable());
+
+  // AirPlay row
+  const ux = state.ux;
+  const name = state.settings.receiverName || ux.name || 'iPhone Desktop';
+  $('receiverName').textContent = `“${name}”`;
+  $('setup').classList.toggle('hidden', ux.state !== 'missing');
+  $('steps').classList.toggle('hidden', ux.state === 'missing');
+  const air = {
+    starting: ['warn', 'starting…', 'Starting AirPlay receiver…'],
+    advertising: ['ok', 'ready', 'Waiting for your iPhone…'],
+    connected: ['ok', ux.client ? `connected (${ux.client})` : 'connected', 'iPhone connected — starting video…'],
+    missing: ['err', 'not installed', 'AirPlay receiver missing'],
+    error: ['err', 'error', ux.error || 'AirPlay receiver error'],
+    stopped: ['err', 'stopped', 'AirPlay receiver stopped']
+  }[ux.state] || ['warn', ux.state, ''];
+  setDot('dotAir', air[0]);
+  $('valAir').textContent = air[1];
+  $('cardSub').textContent = air[2];
+  $('valAir').title = ux.error || '';
+
+  // HID row
+  const h = state.hid;
+  let hidRow;
+  if (h.available === false) hidRow = ['err', 'serial driver missing'];
+  else if (!h.serial) hidRow = ['warn', 'ESP32 bridge not found'];
+  else if (!h.ble) hidRow = ['warn', 'pair “iPhone Desktop Input”'];
+  else if (!h.calibrated) hidRow = ['warn', 'connected · calibrate'];
+  else hidRow = ['ok', 'ready'];
+  setDot('dotHid', hidRow[0]);
+  $('valHid').textContent = hidRow[1];
+}
+
+window.iphone.on('settings', (s) => {
+  const prevSrc = state.settings.videoSource;
+  state.settings = s;
+  if (s.videoSource !== prevSrc) applyVideoSource();
+  updateView();
+});
+window.iphone.on('uxplay-state', (s) => {
+  state.ux = s;
+  if (s.state !== 'connected') player.reset();
+  updateView();
+});
+window.iphone.on('hid-status', (s) => { state.hid = s; updateView(); });
+
+// ---------------- context menu, sizing ----------------
+
+window.addEventListener('contextmenu', (e) => { e.preventDefault(); window.iphone.contextMenu(); });
+
+window.addEventListener('wheel', (e) => {
+  if (e.ctrlKey) { e.preventDefault(); window.iphone.scaleStep(e.deltaY < 0 ? 1 : -1); }
+}, { passive: false });
+
+// ---------------- mouse -> iPhone (through the BLE HID bridge) ----------------
+
+function controllable() {
+  return !!(state.hid.ble && state.settings.controlEnabled && mirroringVisible());
+}
+
+// Map a client point to normalized coordinates inside the displayed video
+// (object-fit: contain may letterbox it).
+function normalizedPoint(clientX, clientY) {
+  const r = content.getBoundingClientRect();
+  const el = (state.settings.videoSource || 'airplay') === 'airplay' ? canvas : camera;
+  const vw = el.width || el.videoWidth || r.width;
+  const vh = el.height || el.videoHeight || r.height;
+  const s = Math.min(r.width / vw, r.height / vh);
+  const dw = vw * s, dh = vh * s;
+  const ox = r.left + (r.width - dw) / 2;
+  const oy = r.top + (r.height - dh) / 2;
+  return { x: (clientX - ox) / dw, y: (clientY - oy) / dh, w: dw, h: dh };
+}
+
+let dragging = null;
+
+content.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  if (state.calibrating) {
+    // calibration needs the plain content box, portrait
+    const r = content.getBoundingClientRect();
+    const p = normalizedPoint(e.clientX, e.clientY);
+    window.iphone.calibrationClick({ x: p.x, y: p.y, rw: r.width, rh: r.height });
+    return;
+  }
+  if (!controllable()) return;
+  const p = normalizedPoint(e.clientX, e.clientY);
+  if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
+  content.setPointerCapture(e.pointerId);
+  dragging = { x: e.clientX, y: e.clientY, w: p.w, h: p.h };
+  window.iphone.pointer({ type: 'down', x: p.x, y: p.y, button: 0 });
+  e.preventDefault();
+});
+
+content.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const dx = (e.clientX - dragging.x) / dragging.w;
+  const dy = (e.clientY - dragging.y) / dragging.h;
+  dragging.x = e.clientX;
+  dragging.y = e.clientY;
+  if (dx || dy) window.iphone.pointer({ type: 'move', dx, dy });
+});
+
+function endDrag(e) {
+  if (!dragging) return;
+  dragging = null;
+  try { content.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  window.iphone.pointer({ type: 'up', button: 0 });
+}
+content.addEventListener('pointerup', endDrag);
+content.addEventListener('pointercancel', endDrag);
+
+let wheelAcc = { x: 0, y: 0, t: null };
+content.addEventListener('wheel', (e) => {
+  if (!controllable() || e.ctrlKey) return;
+  e.preventDefault();
+  wheelAcc.x += e.deltaX;
+  wheelAcc.y += e.deltaY;
+  if (!wheelAcc.t) {
+    wheelAcc.t = setTimeout(() => {
+      window.iphone.pointer({ type: 'wheel', dx: wheelAcc.x, dy: wheelAcc.y });
+      wheelAcc = { x: 0, y: 0, t: null };
+    }, 30);
+  }
+}, { passive: false });
+
+// ---------------- keyboard -> iPhone ----------------
+
+const kb = new KeyboardState();
+function sendKeys() { window.iphone.key(kb.report()); }
+
+window.addEventListener('keydown', (e) => {
+  if (!state.hid.ble || !state.settings.controlEnabled) return;
+  e.preventDefault();
+  if (e.repeat) return;   // the iPhone auto-repeats held keys itself
+  if (kb.down(e.code, state.settings.ctrlAsCommand)) sendKeys();
+});
+window.addEventListener('keyup', (e) => {
+  if (!state.hid.ble || !state.settings.controlEnabled) return;
+  e.preventDefault();
+  if (kb.up(e.code, state.settings.ctrlAsCommand)) sendKeys();
+});
+window.addEventListener('blur', () => {
+  if (kb.clear()) sendKeys();
+  if (dragging) { dragging = null; window.iphone.pointer({ type: 'up', button: 0 }); }
+});
+
+window.iphone.on('request-paste', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) { window.iphone.type(text); toast(`Typing ${text.length} characters…`); }
+  } catch (e) { toast('Clipboard not available: ' + e.message); }
+});
+
+// ---------------- calibration ----------------
+
+window.iphone.on('calibration', (c) => {
+  if (c.step === 'click-pointer') {
+    if (state.orientation !== 'portrait') {
+      toast('Hold the iPhone in portrait for calibration.');
+    }
+    state.calibrating = true;
+    $('calib').classList.remove('hidden');
+  } else {
+    state.calibrating = false;
+    $('calib').classList.add('hidden');
+    if (c.step === 'done') toast(`Pointer calibrated (gain ${c.gainX.toFixed(2)} × ${c.gainY.toFixed(2)})`);
+    else toast('Calibration failed — click directly on the pointer and try again.');
+  }
+});
+
+// ---------------- screenshot ----------------
+
+window.iphone.on('request-screenshot', async () => {
+  const src = state.settings.videoSource || 'airplay';
+  let source = null;
+  if (src === 'airplay' && player.hasFrame) source = canvas;
+  else if (src !== 'airplay' && camera.videoWidth) {
+    source = document.createElement('canvas');
+    source.width = camera.videoWidth;
+    source.height = camera.videoHeight;
+    source.getContext('2d').drawImage(camera, 0, 0);
+  }
+  if (!source) { toast('Nothing to capture yet'); return; }
+  const blob = await new Promise(r => source.toBlob(r, 'image/png'));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  await window.iphone.saveScreenshot(bytes);
+});
+
+// ---------------- toast ----------------
+
+let toastTimer = null;
+function toast(text, action) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  t.onclick = action ? () => window.iphone.openPath(action) : null;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+window.iphone.on('toast', ({ text, action }) => toast(action ? `${text} — click to show` : text, action));
+
+applyScale();
+updateView();

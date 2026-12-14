@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:">
+  <title>iPhone Desktop</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="stage" class="stage portrait">
+    <!-- Hardware: titanium-style frame, side buttons, bezel -->
+    <div class="device" id="device">
+      <div class="btn btn-action"></div>
+      <div class="btn btn-vol-up"></div>
+      <div class="btn btn-vol-down"></div>
+      <div class="btn btn-power"></div>
+      <div class="frame-edge"></div>
+      <div class="antenna a1"></div><div class="antenna a2"></div>
+      <div class="antenna a3"></div><div class="antenna a4"></div>
+
+      <div class="bezel">
+        <div class="screen" id="screen">
+          <div class="screen-content" id="content">
+            <!-- live mirror -->
+            <canvas id="video" class="video-layer hidden"></canvas>
+            <video id="camera" class="video-layer hidden" autoplay muted playsinline></video>
+
+            <!-- iOS-style lock / connection screen -->
+            <div id="lock" class="lock">
+              <div class="status-bar">
+                <span class="sb-time" id="sbTime">9:41</span>
+                <span class="sb-icons">
+                  <svg viewBox="0 0 18 12" class="ic"><rect x="0" y="8" width="3" height="4" rx="0.7"/><rect x="5" y="5.5" width="3" height="6.5" rx="0.7"/><rect x="10" y="3" width="3" height="9" rx="0.7"/><rect x="15" y="0" width="3" height="12" rx="0.7"/></svg>
+                  <svg viewBox="0 0 16 12" class="ic"><path d="M8 2.2c2.4 0 4.6.9 6.2 2.5l1.1-1.2A10.4 10.4 0 0 0 8 .5 10.4 10.4 0 0 0 .7 3.5l1.1 1.2A8.8 8.8 0 0 1 8 2.2Zm0 3.4c1.5 0 2.9.6 3.9 1.5l1.1-1.2A7.3 7.3 0 0 0 8 3.9a7.3 7.3 0 0 0-5 2l1.1 1.2c1-.9 2.4-1.5 3.9-1.5Zm0 3.4c.7 0 1.3.3 1.7.7L8 11.6 6.3 9.7c.4-.4 1-.7 1.7-.7Z"/></svg>
+                  <span class="battery"><span class="battery-level"></span></span>
+                </span>
+              </div>
+
+              <div class="lock-top">
+                <svg class="lock-glyph" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1Zm2 0h6V7a3 3 0 0 0-6 0v3Z"/></svg>
+                <div class="lock-date" id="lockDate">Monday, December 14</div>
+                <div class="lock-time" id="lockTime">9:41</div>
+              </div>
+
+              <div class="card" id="card">
+                <div class="card-head">
+                  <svg class="airplay" viewBox="0 0 24 24"><path d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-3.2l-1.6-1.8H20V5.8H4v9.4h3.8L6.2 17H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm9 9 6 7H6l6-7Z"/></svg>
+                  <div>
+                    <div class="card-title" id="cardTitle">Mirror your iPhone</div>
+                    <div class="card-sub" id="cardSub">Waiting for connection…</div>
+                  </div>
+                </div>
+                <ol class="steps" id="steps">
+                  <li><span>Join the <b>same Wi‑Fi</b> as this PC</span></li>
+                  <li><span>Swipe down from the top‑right to open <b>Control Center</b></span></li>
+                  <li><span>Tap <b>Screen Mirroring</b></span></li>
+                  <li><span>Select <b id="receiverName">iPhone Desktop</b></span></li>
+                </ol>
+                <div class="setup hidden" id="setup">
+                  UxPlay (the AirPlay receiver) is not installed yet. In the project folder run:
+                  <code>npm run setup:uxplay</code>
+                  then choose <b>Restart Mirroring</b> from the right‑click menu.
+                </div>
+                <div class="status-rows">
+                  <div class="row"><span class="dot" id="dotAir"></span><span>AirPlay receiver</span><span class="val" id="valAir">starting…</span></div>
+                  <div class="row"><span class="dot" id="dotHid"></span><span>Touch control</span><span class="val" id="valHid">checking…</span></div>
+                </div>
+              </div>
+
+              <div class="lock-hint">Right‑click the frame for options</div>
+            </div>
+
+            <!-- overlays -->
+            <div id="signal" class="pill hidden">No video — screen idle</div>
+            <div id="calib" class="calib hidden">
+              <div class="calib-box">
+                <b>Pointer calibration</b>
+                <span id="calibText">Click exactly on the centre of the round grey pointer on the iPhone screen.</span>
+              </div>
+            </div>
+          </div>
+          <div class="island" id="island"><span class="lens"></span></div>
+          <div class="home-indicator" id="homeIndicator"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="h264-player.js"></script>
+  <script src="input.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

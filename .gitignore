@@ -1,0 +1,5 @@
+node_modules/
+dist/
+vendor/uxplay/*
+!vendor/uxplay/README.txt
+firmware/esp32-ble-hid/.pio/

@@ -1,0 +1,35 @@
+{
+  "name": "iphone-desktop",
+  "productName": "iPhone Desktop",
+  "version": "1.0.0",
+  "description": "Mirror and control an iPhone 14 Pro inside a floating hardware frame on the Windows 11 desktop (UxPlay AirPlay receiver + ESP32 BLE HID bridge).",
+  "main": "main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "setup:uxplay": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1",
+    "dist": "electron-builder --win nsis portable --x64",
+    "dist:dir": "electron-builder --win dir --x64"
+  },
+  "dependencies": {
+    "serialport": "^12.0.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.iphonedesktop.app",
+    "productName": "iPhone Desktop",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "src/**/*", "package.json"],
+    "asarUnpack": ["node_modules/@serialport/**"],
+    "extraResources": [
+      { "from": "vendor/uxplay", "to": "uxplay", "filter": ["**/*"] }
+    ],
+    "win": { "target": ["nsis", "portable"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false }
+  }
+}
