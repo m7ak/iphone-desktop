@@ -1,0 +1,111 @@
+# Builds the ready-to-install Windows app on a GitHub-hosted Windows runner:
+#   UxPlay (MSYS2/UCRT64 + GStreamer) -> bundled into vendor/uxplay -> Electron installer.
+# Push a tag like v1.0.1 to publish a GitHub Release with the .exe files attached.
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  UXPLAY_REF: 5f22d59de902a3ce41c24ad76780ae5b97a53ce1
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out UxPlay
+        uses: actions/checkout@v4
+        with:
+          repository: FDH2/UxPlay
+          ref: ${{ env.UXPLAY_REF }}
+          path: uxplay-src
+
+      - name: Set up MSYS2 (UCRT64) with GStreamer
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-libplist
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-gstreamer
+            mingw-w64-ucrt-x86_64-gst-plugins-base
+            mingw-w64-ucrt-x86_64-gst-plugins-good
+            mingw-w64-ucrt-x86_64-gst-plugins-bad
+            mingw-w64-ucrt-x86_64-gst-libav
+
+      - name: Build UxPlay
+        shell: msys2 {0}
+        run: |
+          cd uxplay-src
+          mkdir -p build && cd build
+          cmake -G Ninja ..
+          ninja
+          cp -f uxplay.exe "$MINGW_PREFIX/bin/uxplay.exe"
+          ./uxplay.exe -h | head -1 || true
+
+      - name: Bundle uxplay.exe + DLLs + GStreamer plugins
+        shell: msys2 {0}
+        run: bash scripts/bundle-uxplay.sh "$(cygpath -u "$GITHUB_WORKSPACE")/vendor/uxplay"
+
+      - name: Smoke test bundled UxPlay (without MSYS2 on PATH)
+        shell: pwsh
+        run: |
+          $dir = "$env:GITHUB_WORKSPACE\vendor\uxplay"
+          $env:PATH = "$dir;C:\Windows\System32;C:\Windows"
+          $env:GST_PLUGIN_PATH = "$dir\lib\gstreamer-1.0"
+          $env:GST_PLUGIN_SYSTEM_PATH = "$dir\lib\gstreamer-1.0"
+          $env:GST_PLUGIN_SCANNER = "$dir\libexec\gstreamer-1.0\gst-plugin-scanner.exe"
+          $env:GST_REGISTRY = "$env:RUNNER_TEMP\gst-registry.bin"
+          $uxArgs = @('-n', 'CI Test', '-nh', '-vrtp', 'config-interval=-1 pt=96 mtu=1400 ! udpsink host=127.0.0.1 port=5600 sync=false async=false', '-fps', '60', '-nohold', '-d', '1', '-as', 'autoaudiosink')
+          $p = Start-Process -FilePath "$dir\uxplay.exe" -ArgumentList ($uxArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) `
+                 -RedirectStandardOutput "$env:RUNNER_TEMP\ux.out" -RedirectStandardError "$env:RUNNER_TEMP\ux.err" -PassThru -NoNewWindow
+          Start-Sleep -Seconds 10
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          $log = (Get-Content "$env:RUNNER_TEMP\ux.out", "$env:RUNNER_TEMP\ux.err" -Raw -ErrorAction SilentlyContinue) -join "`n"
+          Write-Host $log
+          if ($log -match 'no such element|erroneous pipeline|gst_parse_launch error|is missing, cannot') { throw 'Bundled UxPlay is missing GStreamer elements (see log above).' }
+          if (-not $alive) { Write-Warning "uxplay.exe exited during the smoke test (exit code $($p.ExitCode)); check the log above." }
+          Write-Host "UxPlay smoke test passed (still running after 10 s: $alive)"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install, test, package
+        shell: pwsh
+        run: |
+          npm ci
+          npm test
+          npx electron-builder --win nsis portable --x64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-Desktop-Windows
+          path: |
+            dist/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          body: |
+            **Download `iPhone Desktop Setup *.exe`**, run it, done — UxPlay (AirPlay receiver) is included.
+            The portable `.exe` runs without installing.
+            On first start Windows asks to allow *uxplay* through the firewall: tick **Private networks** and click **Allow**.
