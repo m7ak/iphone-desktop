@@ -1,7 +1,7 @@
 {
   "name": "iphone-desktop",
   "productName": "iPhone Desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Mirror and control an iPhone 14 Pro inside a floating hardware frame on the Windows 11 desktop (UxPlay AirPlay receiver + ESP32 BLE HID bridge).",
   "main": "main.js",
   "license": "MIT",
