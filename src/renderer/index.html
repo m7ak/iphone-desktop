@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:">
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:9100; media-src 'self' blob: mediastream:">
   <title>iPhone Desktop</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -25,6 +25,7 @@
             <!-- live mirror -->
             <canvas id="video" class="video-layer hidden"></canvas>
             <video id="camera" class="video-layer hidden" autoplay muted playsinline></video>
+            <img id="usbvideo" class="video-layer hidden" alt="" draggable="false">
 
             <!-- iOS-style lock / connection screen -->
             <div id="lock" class="lock">

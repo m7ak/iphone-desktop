@@ -3,7 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const ALLOWED_EVENTS = [
-  'layout', 'settings', 'uxplay-state', 'hid-status', 'video-frame', 'video-reset',
+  'layout', 'settings', 'uxplay-state', 'control-status', 'video-frame', 'video-reset',
   'video-activity', 'video-stats', 'request-screenshot', 'request-paste', 'calibration', 'toast'
 ];
 

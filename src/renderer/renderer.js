@@ -6,13 +6,15 @@ const stage = $('stage');
 const content = $('content');
 const canvas = $('video');
 const camera = $('camera');
+const usbvideo = $('usbvideo');
 const lock = $('lock');
 
 const state = {
   orientation: 'portrait',
   settings: {},
   ux: { state: 'starting' },
-  hid: { serial: false, ble: false },
+  control: { backend: 'wda', state: 'no-device', text: 'checking…', ready: false },
+  usbLive: false,
   active: false,
   calibrating: false,
   cameraStream: null
@@ -77,11 +79,33 @@ async function listVideoDevices() {
 navigator.mediaDevices.addEventListener('devicechange', listVideoDevices);
 listVideoDevices();
 
+// USB video: WebDriverAgent's MJPEG stream, forwarded over the cable to 127.0.0.1:9100
+function applyUsbVideo() {
+  const want = (state.settings.videoSource === 'usb') && state.control.ready;
+  if (want && !usbvideo.getAttribute('src')) usbvideo.src = 'http://127.0.0.1:9100/?t=' + Date.now();
+  if (!want && usbvideo.getAttribute('src')) { usbvideo.removeAttribute('src'); state.usbLive = false; }
+}
+usbvideo.addEventListener('error', () => {
+  state.usbLive = false;
+  usbvideo.removeAttribute('src');
+  setTimeout(() => { applyUsbVideo(); updateView(); }, 2000);
+});
+let lastUsbOrient = '';
+setInterval(() => {
+  const live = !!(usbvideo.getAttribute('src') && usbvideo.naturalWidth);
+  if (live) {
+    const o = usbvideo.naturalWidth > usbvideo.naturalHeight ? 'landscape' : 'portrait';
+    if (o !== lastUsbOrient) { lastUsbOrient = o; window.iphone.reportOrientation(o); }
+  }
+  if (live !== state.usbLive) { state.usbLive = live; updateView(); }
+}, 500);
+
 async function applyVideoSource() {
   const src = state.settings.videoSource || 'airplay';
   if (state.cameraStream) { state.cameraStream.getTracks().forEach(t => t.stop()); state.cameraStream = null; }
   camera.srcObject = null;
-  if (src !== 'airplay') {
+  applyUsbVideo();
+  if (src !== 'airplay' && src !== 'usb') {
     try {
       state.cameraStream = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -105,6 +129,7 @@ function setDot(id, cls) { const d = $(id); d.className = 'dot ' + (cls || ''); 
 
 function mirroringVisible() {
   const src = state.settings.videoSource || 'airplay';
+  if (src === 'usb') return state.usbLive;
   if (src !== 'airplay') return !!state.cameraStream;
   return player.hasFrame && state.ux.state === 'connected';
 }
@@ -113,7 +138,8 @@ function updateView() {
   const src = state.settings.videoSource || 'airplay';
   const showMirror = mirroringVisible();
   canvas.classList.toggle('hidden', !(showMirror && src === 'airplay'));
-  camera.classList.toggle('hidden', !(showMirror && src !== 'airplay'));
+  usbvideo.classList.toggle('hidden', !(showMirror && src === 'usb'));
+  camera.classList.toggle('hidden', !(showMirror && src !== 'airplay' && src !== 'usb'));
   lock.classList.toggle('hidden', showMirror);
   stage.classList.toggle('mirroring', showMirror);
   $('signal').classList.toggle('hidden', !(showMirror && src === 'airplay' && !state.active));
@@ -138,16 +164,12 @@ function updateView() {
   $('cardSub').textContent = air[2];
   $('valAir').title = ux.error || '';
 
-  // HID row
-  const h = state.hid;
-  let hidRow;
-  if (h.available === false) hidRow = ['err', 'serial driver missing'];
-  else if (!h.serial) hidRow = ['warn', 'ESP32 bridge not found'];
-  else if (!h.ble) hidRow = ['warn', 'pair “iPhone Desktop Input”'];
-  else if (!h.calibrated) hidRow = ['warn', 'connected · calibrate'];
-  else hidRow = ['ok', 'ready'];
-  setDot('dotHid', hidRow[0]);
-  $('valHid').textContent = hidRow[1];
+  // control row
+  const c = state.control;
+  const cls = c.ready ? 'ok' : (['error', 'expired', 'missing-tool'].includes(c.state) ? 'err' : 'warn');
+  setDot('dotHid', cls);
+  $('valHid').textContent = c.text || c.state;
+  $('valHid').title = c.detail || '';
 }
 
 window.iphone.on('settings', (s) => {
@@ -161,7 +183,7 @@ window.iphone.on('uxplay-state', (s) => {
   if (s.state !== 'connected') player.reset();
   updateView();
 });
-window.iphone.on('hid-status', (s) => { state.hid = s; updateView(); });
+window.iphone.on('control-status', (s) => { state.control = s; applyUsbVideo(); updateView(); });
 
 // ---------------- context menu, sizing ----------------
 
@@ -174,16 +196,21 @@ window.addEventListener('wheel', (e) => {
 // ---------------- mouse -> iPhone (through the BLE HID bridge) ----------------
 
 function controllable() {
-  return !!(state.hid.ble && state.settings.controlEnabled && mirroringVisible());
+  return !!(state.control.ready && state.settings.controlEnabled && mirroringVisible());
+}
+function useWda() { return state.control.backend === 'wda'; }
+function currentVideoEl() {
+  const src = state.settings.videoSource || 'airplay';
+  return src === 'airplay' ? canvas : src === 'usb' ? usbvideo : camera;
 }
 
 // Map a client point to normalized coordinates inside the displayed video
 // (object-fit: contain may letterbox it).
 function normalizedPoint(clientX, clientY) {
   const r = content.getBoundingClientRect();
-  const el = (state.settings.videoSource || 'airplay') === 'airplay' ? canvas : camera;
-  const vw = el.width || el.videoWidth || r.width;
-  const vh = el.height || el.videoHeight || r.height;
+  const el = currentVideoEl();
+  const vw = el.naturalWidth || el.videoWidth || el.width || r.width;
+  const vh = el.naturalHeight || el.videoHeight || el.height || r.height;
   const s = Math.min(r.width / vw, r.height / vh);
   const dw = vw * s, dh = vh * s;
   const ox = r.left + (r.width - dw) / 2;
@@ -217,14 +244,18 @@ content.addEventListener('pointermove', (e) => {
   const dy = (e.clientY - dragging.y) / dragging.h;
   dragging.x = e.clientX;
   dragging.y = e.clientY;
-  if (dx || dy) window.iphone.pointer({ type: 'move', dx, dy });
+  if (dx || dy) {
+    const p = normalizedPoint(e.clientX, e.clientY);
+    window.iphone.pointer({ type: 'move', dx, dy, x: p.x, y: p.y });
+  }
 });
 
 function endDrag(e) {
   if (!dragging) return;
   dragging = null;
   try { content.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-  window.iphone.pointer({ type: 'up', button: 0 });
+  const p = normalizedPoint(e.clientX, e.clientY);
+  window.iphone.pointer({ type: 'up', button: 0, x: p.x, y: p.y });
 }
 content.addEventListener('pointerup', endDrag);
 content.addEventListener('pointercancel', endDrag);
@@ -235,9 +266,10 @@ content.addEventListener('wheel', (e) => {
   e.preventDefault();
   wheelAcc.x += e.deltaX;
   wheelAcc.y += e.deltaY;
+  const wp = normalizedPoint(e.clientX, e.clientY);
   if (!wheelAcc.t) {
     wheelAcc.t = setTimeout(() => {
-      window.iphone.pointer({ type: 'wheel', dx: wheelAcc.x, dy: wheelAcc.y });
+      window.iphone.pointer({ type: 'wheel', dx: wheelAcc.x, dy: wheelAcc.y, x: wp.x, y: wp.y });
       wheelAcc = { x: 0, y: 0, t: null };
     }, 30);
   }
@@ -248,14 +280,36 @@ content.addEventListener('wheel', (e) => {
 const kb = new KeyboardState();
 function sendKeys() { window.iphone.key(kb.report()); }
 
+function keyboardActive() { return !!(state.control.ready && state.settings.controlEnabled); }
+
+async function pasteClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) { window.iphone.type(text); toast(`Typing ${text.length} characters…`); }
+  } catch (e) { toast('Clipboard not available: ' + e.message); }
+}
+
 window.addEventListener('keydown', (e) => {
-  if (!state.hid.ble || !state.settings.controlEnabled) return;
+  if (!keyboardActive()) return;
+  if (useWda()) {
+    // WebDriverAgent types text into the focused field on the iPhone.
+    const ctrl = (e.ctrlKey || e.metaKey) && !(e.ctrlKey && e.altKey); // Ctrl+Alt = AltGr on Windows
+    if (ctrl && e.code === 'KeyV') { e.preventDefault(); pasteClipboard(); return; }
+    if (ctrl) return;
+    let t = null;
+    if (e.key === 'Backspace') t = '\b';
+    else if (e.key === 'Enter') t = '\n';
+    else if (e.key === 'Tab') t = '\t';
+    else if (e.key.length === 1) t = e.key;      // letters, digits, symbols, diacritics (ă, ș, ț…)
+    if (t !== null) { e.preventDefault(); window.iphone.type(t); }
+    return;
+  }
   e.preventDefault();
   if (e.repeat) return;   // the iPhone auto-repeats held keys itself
   if (kb.down(e.code, state.settings.ctrlAsCommand)) sendKeys();
 });
 window.addEventListener('keyup', (e) => {
-  if (!state.hid.ble || !state.settings.controlEnabled) return;
+  if (!keyboardActive() || useWda()) return;
   e.preventDefault();
   if (kb.up(e.code, state.settings.ctrlAsCommand)) sendKeys();
 });
@@ -264,12 +318,7 @@ window.addEventListener('blur', () => {
   if (dragging) { dragging = null; window.iphone.pointer({ type: 'up', button: 0 }); }
 });
 
-window.iphone.on('request-paste', async () => {
-  try {
-    const text = await navigator.clipboard.readText();
-    if (text) { window.iphone.type(text); toast(`Typing ${text.length} characters…`); }
-  } catch (e) { toast('Clipboard not available: ' + e.message); }
-});
+window.iphone.on('request-paste', () => pasteClipboard());
 
 // ---------------- calibration ----------------
 
@@ -293,6 +342,7 @@ window.iphone.on('calibration', (c) => {
 window.iphone.on('request-screenshot', async () => {
   const src = state.settings.videoSource || 'airplay';
   let source = null;
+  if (src === 'usb') { toast('For the USB source use “Take Screenshot → With iPhone frame”'); return; }
   if (src === 'airplay' && player.hasFrame) source = canvas;
   else if (src !== 'airplay' && camera.videoWidth) {
     source = document.createElement('canvas');

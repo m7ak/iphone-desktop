@@ -123,7 +123,28 @@ The connect screen is replaced by your live screen, with audio from the PC speak
 
 To stop, tap **Stop Mirroring** in Control Center. If the receiver doesn't show up, use **right-click → Restart Mirroring**, and check **right-click → Open UxPlay Log**.
 
-## 5. Mouse and keyboard control (one-time setup)
+## 5. Mouse and keyboard control over the USB cable (default, no extra hardware)
+
+The app controls the iPhone through **WebDriverAgent** (Apple's XCTest automation, open source from Appium),
+started over the cable by the bundled **go-ios**. Click = tap, drag = swipe, wheel = scroll, typing = keyboard.
+
+One-time setup:
+1. Install **iTunes** from apple.com (not the Microsoft Store version) – it provides Apple's USB driver.
+2. Install **Sideloadly** (sideloadly.io).
+3. Connect the iPhone with the cable, unlock it and tap **Trust**.
+4. Right-click the phone → *iPhone Control* → **Show WebDriverAgent.ipa**. Drag that file into Sideloadly,
+   enter a free Apple ID, press *Start*.
+5. On the iPhone: *Settings → General → VPN & Device Management* → trust your Apple ID.
+6. *Settings → Privacy & Security → Developer Mode* → On (the app makes this option appear) → restart the phone.
+7. Start iPhone Desktop: the status line shows *Control: ready*.
+
+With a free Apple ID the app signature expires after **7 days** – re-sign the IPA in Sideloadly (status shows *expired*).
+Video: AirPlay (with sound) or *Video Source → USB cable* (no sound, ~30 fps MJPEG from WebDriverAgent).
+
+## 5b. Alternative: ESP32 Bluetooth bridge (optional)
+
+Set *iPhone Control → Backend → ESP32* only if you prefer a Bluetooth HID dongle.
+
 
 ### a) Flash the ESP32
 

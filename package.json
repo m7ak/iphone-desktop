@@ -11,7 +11,8 @@
     "test": "node --test",
     "setup:uxplay": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1",
     "dist": "electron-builder --win nsis portable --x64",
-    "dist:dir": "electron-builder --win dir --x64"
+    "dist:dir": "electron-builder --win dir --x64",
+    "setup:usb": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-usb-tools.ps1"
   },
   "dependencies": {
     "serialport": "^12.0.0"
@@ -23,13 +24,52 @@
   "build": {
     "appId": "local.iphonedesktop.app",
     "productName": "iPhone Desktop",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "src/**/*", "package.json"],
-    "asarUnpack": ["node_modules/@serialport/**"],
-    "extraResources": [
-      { "from": "vendor/uxplay", "to": "uxplay", "filter": ["**/*"] }
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "package.json"
     ],
-    "win": { "target": ["nsis", "portable"] },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false }
+    "asarUnpack": [
+      "node_modules/@serialport/**"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/uxplay",
+        "to": "uxplay",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "vendor/go-ios",
+        "to": "go-ios",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "vendor/wda",
+        "to": "wda",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
   }
 }

@@ -20,8 +20,13 @@ const DEFAULTS = {
   resolution: '',           // e.g. '1920x1080'; empty = UxPlay default
   extraUxplayArgs: [],      // advanced: appended verbatim
 
-  // Video source: 'airplay' or a MediaDeviceInfo.deviceId of a capture card / virtual camera
+  // Video source: 'airplay', 'usb' (WebDriverAgent MJPEG over the cable) or a capture device id
   videoSource: 'airplay',
+
+  // iPhone control: 'wda' = USB cable + WebDriverAgent (no extra hardware), 'esp32' = Bluetooth HID board
+  controlBackend: 'wda',
+  goIosPath: '',            // empty = bundled go-ios (ios.exe)
+  wdaBundleId: '',          // empty = auto-detect the installed WebDriverAgent (…xctrunner)
 
   // Input bridge (ESP32 BLE HID)
   hidEnabled: true,

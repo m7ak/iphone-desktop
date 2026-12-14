@@ -11,6 +11,7 @@ const { Config } = require('./src/main/config');
 const { UxPlayManager } = require('./src/main/uxplay-manager');
 const { createRtpReceiver } = require('./src/main/rtp-h264');
 const { HidBridge } = require('./src/main/hid-bridge');
+const { WdaBridge } = require('./src/main/wda-bridge');
 
 // Design size of the window at 100% (see styles.css: --design-w / --design-h).
 const DESIGN = { w: 464, h: 918 };
@@ -23,6 +24,8 @@ let config = null;
 let uxplay = null;
 let rtp = null;
 let hid = null;
+let wda = null;
+let gesturePath = null; // touch path being recorded for WebDriverAgent
 let videoDevices = [];   // reported by the renderer (navigator.mediaDevices)
 let lastFrameAt = 0;
 let decoderNeedsKey = true;
@@ -96,9 +99,81 @@ function createWindow() {
     send('layout', { orientation: config.get('orientation'), scale: config.get('scale') });
     send('settings', config.all());
     send('uxplay-state', { state: uxplay.state, error: uxplay.lastError, name: config.get('receiverName'), port: uxplay.port });
-    send('hid-status', hid.status());
+    sendControlStatus();
     decoderNeedsKey = true;
   });
+}
+
+// ---------------- control backend ----------------
+// 'wda'  : USB cable + WebDriverAgent (default, no extra hardware)
+// 'esp32': ESP32 Bluetooth HID bridge
+function useWda() { return config.get('controlBackend') !== 'esp32'; }
+
+function controlStatus() {
+  if (useWda()) return wda.status();
+  const h = hid.status();
+  let state, text;
+  if (h.available === false) { state = 'error'; text = 'serial driver missing'; }
+  else if (!h.serial) { state = 'no-device'; text = 'ESP32 bridge not found'; }
+  else if (!h.ble) { state = 'no-device'; text = 'pair “iPhone Desktop Input”'; }
+  else if (!h.calibrated) { state = 'ready'; text = 'connected · calibrate'; }
+  else { state = 'ready'; text = 'ready'; }
+  return { backend: 'esp32', state, text, ready: !!h.ble, calibrated: h.calibrated };
+}
+function sendControlStatus() { send('control-status', controlStatus()); }
+
+async function setBackend(b) {
+  if (config.get('controlBackend') === b) return;
+  config.set('controlBackend', b);
+  if (b === 'esp32') { await wda.stop(); hid.start(); } else { await hid.stop(); wda.start(); }
+  sendControlStatus();
+  send('settings', config.all());
+}
+
+function controlMenu() {
+  const backendItems = [
+    { label: 'Prin cablu USB (WebDriverAgent)', type: 'radio', checked: useWda(), click: () => setBackend('wda') },
+    { label: 'Prin placă ESP32 (Bluetooth)', type: 'radio', checked: !useWda(), click: () => setBackend('esp32') },
+    { type: 'separator' },
+    { label: 'Send mouse && keyboard to iPhone', type: 'checkbox', checked: config.get('controlEnabled'), click: (i) => { config.set('controlEnabled', i.checked); send('settings', config.all()); } }
+  ];
+  if (useWda()) {
+    const ok = wda.status().ready;
+    return [
+      ...backendItems,
+      { type: 'separator' },
+      { label: 'Home', enabled: ok, click: () => wda.button('home') },
+      { label: 'App Switcher', enabled: ok, click: () => wda.appSwitcher() },
+      { label: 'Control Center', enabled: ok, click: () => wda.controlCenter() },
+      { label: 'Notifications', enabled: ok, click: () => wda.notifications() },
+      { label: 'Volume Up', enabled: ok, click: () => wda.button('volumeUp') },
+      { label: 'Volume Down', enabled: ok, click: () => wda.button('volumeDown') },
+      { label: 'Wake Screen', enabled: ok, click: () => wda.unlock() },
+      { label: 'Lock Screen', enabled: ok, click: () => wda.lock() },
+      { label: 'Paste Clipboard as Typing', enabled: ok, click: () => send('request-paste', {}) },
+      { type: 'separator' },
+      { label: 'Show WebDriverAgent.ipa (for Sideloadly)', enabled: !!wda.ipaPath(), click: () => shell.showItemInFolder(wda.ipaPath()) },
+      { label: 'Restart USB Control', click: () => wda.restart() },
+      { label: 'Open Control Log', click: () => shell.openPath(wda.logFile) }
+    ];
+  }
+  const hs = hid.status();
+  return [
+    ...backendItems,
+    { label: 'Ctrl acts as ⌘ Command', type: 'checkbox', checked: config.get('ctrlAsCommand'), click: (i) => { config.set('ctrlAsCommand', i.checked); send('settings', config.all()); } },
+    { label: 'Re-home pointer before each click', type: 'checkbox', checked: config.get('rehomeEachClick'), click: (i) => config.set('rehomeEachClick', i.checked) },
+    { type: 'separator' },
+    { label: 'Home (mouse button 4)', enabled: hs.ble, click: () => hid.clickExtraButton(3) },
+    { label: 'App Switcher (mouse button 5)', enabled: hs.ble, click: () => hid.clickExtraButton(4) },
+    { label: 'Volume Up', enabled: hs.ble, click: () => hid.consumer(0xE9) },
+    { label: 'Volume Down', enabled: hs.ble, click: () => hid.consumer(0xEA) },
+    { label: 'Play / Pause', enabled: hs.ble, click: () => hid.consumer(0xCD) },
+    { label: 'Paste Clipboard as Typing', enabled: hs.ble, click: () => send('request-paste', {}) },
+    { type: 'separator' },
+    { label: hs.calibrated ? 'Recalibrate Pointer…' : 'Calibrate Pointer…', enabled: hs.ble, click: () => startCalibration() },
+    { label: 'Re-home Pointer', enabled: hs.ble, click: () => hid.home() },
+    { label: 'Reconnect ESP32 Bridge', click: () => hid.reconnect() }
+  ];
 }
 
 // ---------------- context menu ----------------
@@ -108,10 +183,9 @@ function showContextMenu() {
   const scale = config.get('scale');
   const orient = config.get('orientation');
   const src = config.get('videoSource');
-  const hs = hid.status();
   const template = [
     { label: `Mirroring: ${describeUxState()}`, enabled: false },
-    { label: `Input bridge: ${hs.ble ? 'iPhone connected' : hs.serial ? 'waiting for iPhone (Bluetooth)' : 'ESP32 not found'}`, enabled: false },
+    { label: `Touch control: ${controlStatus().text}`, enabled: false },
     { type: 'separator' },
     { label: 'Always on Top', type: 'checkbox', checked: config.get('alwaysOnTop'), click: (i) => { config.set('alwaysOnTop', i.checked); win.setAlwaysOnTop(i.checked, 'floating'); } },
     {
@@ -140,7 +214,8 @@ function showContextMenu() {
     {
       label: 'Video Source',
       submenu: [
-        { label: 'AirPlay (Screen Mirroring)', type: 'radio', checked: src === 'airplay', click: () => setVideoSource('airplay') },
+        { label: 'AirPlay (Screen Mirroring, Wi-Fi)', type: 'radio', checked: src === 'airplay', click: () => setVideoSource('airplay') },
+        { label: 'USB cable (WebDriverAgent, no sound)', type: 'radio', checked: src === 'usb', enabled: useWda(), click: () => setVideoSource('usb') },
         ...(videoDevices.length ? [{ type: 'separator' }] : []),
         ...videoDevices.map(d => ({
           label: d.label || `Camera ${d.deviceId.slice(0, 6)}`, type: 'radio', checked: src === d.deviceId,
@@ -149,25 +224,7 @@ function showContextMenu() {
         ...(videoDevices.length ? [] : [{ label: 'No capture devices / virtual cameras found', enabled: false }])
       ]
     },
-    {
-      label: 'iPhone Control',
-      submenu: [
-        { label: 'Send mouse && keyboard to iPhone', type: 'checkbox', checked: config.get('controlEnabled'), click: (i) => { config.set('controlEnabled', i.checked); send('settings', config.all()); } },
-        { label: 'Ctrl acts as ⌘ Command', type: 'checkbox', checked: config.get('ctrlAsCommand'), click: (i) => { config.set('ctrlAsCommand', i.checked); send('settings', config.all()); } },
-        { label: 'Re-home pointer before each click', type: 'checkbox', checked: config.get('rehomeEachClick'), click: (i) => config.set('rehomeEachClick', i.checked) },
-        { type: 'separator' },
-        { label: 'Home (mouse button 4)', enabled: hs.ble, click: () => hid.clickExtraButton(3) },
-        { label: 'App Switcher (mouse button 5)', enabled: hs.ble, click: () => hid.clickExtraButton(4) },
-        { label: 'Volume Up', enabled: hs.ble, click: () => hid.consumer(0xE9) },
-        { label: 'Volume Down', enabled: hs.ble, click: () => hid.consumer(0xEA) },
-        { label: 'Play / Pause', enabled: hs.ble, click: () => hid.consumer(0xCD) },
-        { label: 'Paste Clipboard as Typing', enabled: hs.ble, click: () => send('request-paste', {}) },
-        { type: 'separator' },
-        { label: hs.calibrated ? 'Recalibrate Pointer…' : 'Calibrate Pointer…', enabled: hs.ble, click: () => startCalibration() },
-        { label: 'Re-home Pointer', enabled: hs.ble, click: () => hid.home() },
-        { label: 'Reconnect ESP32 Bridge', click: () => hid.reconnect() }
-      ]
-    },
+    { label: 'iPhone Control', submenu: controlMenu() },
     { type: 'separator' },
     { label: 'Restart Mirroring', click: () => restartMirroring() },
     { label: 'Open UxPlay Log', click: () => shell.openPath(uxplay.logFile) },
@@ -283,6 +340,17 @@ function registerIpc() {
   // input from the renderer (normalized coordinates in the current orientation)
   ipcMain.on('hid-pointer', (_e, ev) => {
     if (!ev || typeof ev !== 'object') return;
+    if (useWda()) {
+      const now = Date.now();
+      if (ev.type === 'down') gesturePath = { t0: now, pts: [{ x: +ev.x, y: +ev.y, t: 0 }] };
+      else if (ev.type === 'move' && gesturePath && Number.isFinite(+ev.x)) gesturePath.pts.push({ x: +ev.x, y: +ev.y, t: now - gesturePath.t0 });
+      else if (ev.type === 'up' && gesturePath) {
+        if (Number.isFinite(+ev.x)) gesturePath.pts.push({ x: +ev.x, y: +ev.y, t: now - gesturePath.t0 });
+        wda.gesture(gesturePath.pts);
+        gesturePath = null;
+      } else if (ev.type === 'wheel' && Number.isFinite(+ev.x)) wda.scroll(+ev.x, +ev.y, +ev.dy);
+      return;
+    }
     const o = config.get('orientation');
     if (ev.type === 'down') hid.pointerDown(+ev.x, +ev.y, ev.button | 0, o);
     else if (ev.type === 'move') hid.pointerDrag(+ev.dx, +ev.dy, o);
@@ -292,6 +360,7 @@ function registerIpc() {
   ipcMain.on('hid-key', (_e, ev) => { if (ev) hid.key(ev.modifiers | 0, Array.isArray(ev.keys) ? ev.keys : []); });
   ipcMain.on('hid-type', (_e, text) => {
     if (typeof text !== 'string') return;
+    if (useWda()) { wda.type(text.replace(/\r\n?/g, '\n')); return; }
     // printable ASCII only (firmware uses a US layout table); send in chunks
     if (!hid.status().ble) return;
     const lines = text.replace(/\r\n?/g, '\n').replace(/[^\x20-\x7e\n\t]/g, '').split('\n');
@@ -318,7 +387,9 @@ app.whenReady().then(async () => {
     isPackaged: app.isPackaged
   });
   hid = new HidBridge(config);
-  hid.on('status', (s) => send('hid-status', s));
+  hid.on('status', () => sendControlStatus());
+  wda = new WdaBridge({ config, appRoot: __dirname, resourcesPath: process.resourcesPath, userData: app.getPath('userData'), isPackaged: app.isPackaged });
+  wda.on('status', () => sendControlStatus());
 
   // Camera (alternative capture source) and clipboard (paste-as-typing) only.
   const ALLOWED_PERMISSIONS = ['media', 'clipboard-read', 'clipboard-sanitized-write'];
@@ -332,7 +403,7 @@ app.whenReady().then(async () => {
   } catch (e) {
     dialog.showErrorBox('iPhone Desktop', `Could not open the local video port: ${e.message}`);
   }
-  hid.start();
+  if (useWda()) wda.start(); else hid.start();
 });
 
 app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
@@ -343,7 +414,7 @@ app.on('before-quit', async (e) => {
   if (quitting) return;
   quitting = true;
   e.preventDefault();
-  try { await Promise.all([uxplay && uxplay.stop(), hid && hid.stop()]); } catch (_) { /* ignore */ }
+  try { await Promise.all([uxplay && uxplay.stop(), hid && hid.stop(), wda && wda.stop()]); } catch (_) { /* ignore */ }
   if (rtp) try { rtp.socket.close(); } catch (_) { /* ignore */ }
   app.exit(0);
 });

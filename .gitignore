@@ -3,3 +3,7 @@ dist/
 vendor/uxplay/*
 !vendor/uxplay/README.txt
 firmware/esp32-ble-hid/.pio/
+vendor/go-ios/*
+vendor/wda/*
+!vendor/go-ios/README.txt
+!vendor/wda/README.txt

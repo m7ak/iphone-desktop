@@ -83,6 +83,13 @@ jobs:
           if (-not $alive) { Write-Warning "uxplay.exe exited during the smoke test (exit code $($p.ExitCode)); check the log above." }
           Write-Host "UxPlay smoke test passed (still running after 10 s: $alive)"
 
+      - name: Download go-ios and WebDriverAgent (USB control)
+        shell: pwsh
+        run: |
+          ./scripts/fetch-usb-tools.ps1
+          & vendor/go-ios/ios.exe version
+          tar.exe -t -f vendor/wda/WebDriverAgent.ipa | Select-Object -First 5
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -109,6 +116,7 @@ jobs:
           tag_name: ${{ github.ref_name }}
           files: dist/*.exe
           body: |
-            **Download `iPhone Desktop Setup *.exe`**, run it, done — UxPlay (AirPlay receiver) is included.
+            **Download `iPhone Desktop Setup *.exe`**, run it, done — UxPlay (AirPlay receiver), go-ios and WebDriverAgent are included.
+            Mouse/keyboard control over the USB cable: see "Control over USB" in the README.
             The portable `.exe` runs without installing.
             On first start Windows asks to allow *uxplay* through the firewall: tick **Private networks** and click **Allow**.
