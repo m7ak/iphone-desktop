@@ -39,20 +39,31 @@ if (-not (Test-Path "$Msys\usr\bin\bash.exe")) {
 }
 
 $Bash = "$Msys\usr\bin\bash.exe"
-function MsysRun([string]$cmd) {
+function MsysRun([string]$cmd, [int]$Attempts = 1) {
   # -l: login shell; MSYSTEM=UCRT64 selects the ucrt64 toolchain
   $env:MSYSTEM = 'UCRT64'
   $env:CHERE_INVOKING = '1'
-  & $Bash -lc $cmd
-  if ($LASTEXITCODE -ne 0) { throw "MSYS2 command failed ($LASTEXITCODE): $cmd" }
+  for ($i = 1; $i -le $Attempts; $i++) {
+    & $Bash -lc $cmd
+    if ($LASTEXITCODE -eq 0) { return }
+    if ($i -lt $Attempts) {
+      Write-Host "  (attempt $i of $Attempts failed with code $LASTEXITCODE - retrying in 5 s)" -ForegroundColor Yellow
+      Start-Sleep -Seconds 5
+    }
+  }
+  throw "MSYS2 command failed ($LASTEXITCODE): $cmd"
 }
 
-Step 'Updating MSYS2 (may run twice on a fresh install)'
-MsysRun 'pacman -Syu --noconfirm || true'
-MsysRun 'pacman -Syu --noconfirm'
+# pacman commands: a killed earlier run can leave a stale lock; mirrors are sometimes slow.
+$Pacman = 'rm -f /var/lib/pacman/db.lck; pacman --disable-download-timeout '
+
+Step 'Updating MSYS2 (on a fresh install the first pass updates MSYS2 itself and closes its shell - that is expected)'
+# The core-system update terminates every MSYS2 process, so that pass "fails" by design.
+# Keep updating until a pass completes cleanly with nothing left to do.
+MsysRun ($Pacman + '-Syu --noconfirm') -Attempts 5
 
 Step 'Installing compiler, CMake and GStreamer'
-MsysRun ('pacman -S --needed --noconfirm git ' +
+MsysRun -Attempts 3 -cmd ($Pacman + '-S --needed --noconfirm git ' +
   'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja ' +
   'mingw-w64-ucrt-x86_64-libplist mingw-w64-ucrt-x86_64-openssl ' +
   'mingw-w64-ucrt-x86_64-gstreamer mingw-w64-ucrt-x86_64-gst-plugins-base ' +
