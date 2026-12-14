@@ -324,6 +324,7 @@ function registerIpc() {
   ipcMain.on('context-menu', () => showContextMenu());
   ipcMain.on('video-devices', (_e, list) => { videoDevices = Array.isArray(list) ? list.slice(0, 20) : []; });
   ipcMain.on('video-orientation', (_e, o) => {
+    if (wda && (o === 'portrait' || o === 'landscape')) wda.setVideoOrientation(o);
     if (config.get('autoRotate') && (o === 'portrait' || o === 'landscape')) setOrientation(o);
   });
   ipcMain.on('decoder-error', () => { decoderNeedsKey = true; });

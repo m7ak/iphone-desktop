@@ -78,7 +78,11 @@ class WdaBridge extends EventEmitter {
     this.udid = '';
     this.bundleId = '';
     this.sessionId = '';
-    this.size = { width: 393, height: 852 };
+    this.size = { width: 393, height: 852 };     // in the current interface orientation
+    this.portrait = { width: 393, height: 852 }; // screen size in points, portrait
+    this.videoLandscape = false;                 // what the picture currently shows
+    this.orientation = 1;                        // UIInterfaceOrientation for touches
+    this.fast = null;                            // patched WebDriverAgent with /fast/touch? (null = unknown)
     this.tunnel = null;
     this.runner = null;
     this.forwarder = null;
@@ -197,7 +201,9 @@ class WdaBridge extends EventEmitter {
 
     // Healthy and running: just check WebDriverAgent still answers.
     if (this.state === 'ready' && this.runner && this.runner.exitCode === null) {
-      const ok = await this.refreshSize();
+      // /status is answered without touching the accessibility service, so it never
+      // delays a tap (the old window-size check could hold the phone up for seconds).
+      const ok = this.pending > 0 || await this.wda('GET', '/status', null, 4000).then(() => true, () => false);
       if (!ok) { this.log('health check failed; restarting runner'); this.killProc(this.runner); this.runner = null; this.sessionId = ''; }
       return this.schedule(ok ? 5000 : 1000);
     }
@@ -284,6 +290,7 @@ class WdaBridge extends EventEmitter {
     this.sessionId = '';
     this.imageMounted = false;
     this.revealed = false;
+    this.fast = null;
   }
 
   spawnLogged(exe, args, name, onLine) {
@@ -366,6 +373,7 @@ class WdaBridge extends EventEmitter {
       if (v && v.width && v.height) {
         const changed = v.width !== this.size.width || v.height !== this.size.height;
         this.size = { width: v.width, height: v.height };
+        this.portrait = { width: Math.min(v.width, v.height), height: Math.max(v.width, v.height) };
         if (changed) this.emit('status', this.status());
       }
       return true;
@@ -396,28 +404,79 @@ class WdaBridge extends EventEmitter {
     });
   }
 
+  // The picture switched between portrait and landscape: learn the exact interface
+  // orientation once (a slow lookup), instead of on every touch.
+  setVideoOrientation(o) {
+    const land = o === 'landscape';
+    if (land === this.videoLandscape) return;
+    this.videoLandscape = land;
+    this.orientation = land ? (this.orientation >= 3 ? this.orientation : 4) : 1;
+    if (this.state === 'ready' && this.fast === false) this.refreshSize(); // stock build maps points with the window size
+    if (land && this.state === 'ready' && this.fast !== false) {
+      this.wda('GET', '/fast/orientation', null, 8000).then((v) => {
+        if (v && v.interfaceOrientation >= 1 && v.interfaceOrientation <= 4 && this.videoLandscape) {
+          this.orientation = v.interfaceOrientation;
+          this.log(`interface orientation ${this.orientation}`);
+        }
+      }, (e) => this.log('orientation lookup failed: ' + e.message));
+    }
+  }
+
   // points: [{x, y, t}] normalized 0..1 in the current orientation, t in ms since press.
   gesture(points) {
     if (!points || !points.length) return;
     this.enqueue(async () => {
-      const W = this.size.width, H = this.size.height;
-      const P = (p) => ({ x: Math.round(Math.min(Math.max(p.x, 0), 0.999) * W * 10) / 10, y: Math.round(Math.min(Math.max(p.y, 0), 0.999) * H * 10) / 10 });
-      // keep at most ~40 samples, at least 16 ms apart
+      // keep samples at least 16 ms apart, at most 60 of them, always the last one
       const pts = [points[0]];
       for (const p of points.slice(1)) if (p.t - pts[pts.length - 1].t >= 16) pts.push(p);
       const last = points[points.length - 1];
       if (pts[pts.length - 1] !== last) pts.push(last);
-      while (pts.length > 40) pts.splice(1, 1);
-      const actions = [{ type: 'pointerMove', duration: 0, ...P(pts[0]) }, { type: 'pointerDown', button: 0 }];
-      for (let i = 1; i < pts.length; i++) {
-        actions.push({ type: 'pointerMove', duration: Math.max(1, Math.round(pts[i].t - pts[i - 1].t)), ...P(pts[i]) });
-      }
-      if (pts.length === 1 || actions.length === 2) actions.push({ type: 'pause', duration: Math.max(40, Math.round(last.t)) });
-      actions.push({ type: 'pointerUp', button: 0 });
-      await this.wda('POST', `/session/${this.sessionId}/actions`, {
-        actions: [{ type: 'pointer', id: 'finger1', parameters: { pointerType: 'touch' }, actions }]
-      });
+      while (pts.length > 60) pts.splice(1, 1);
+      // A click that did not move is replayed as a crisp 40 ms tap (a long press stays long),
+      // so the phone does not wait as long as the mouse button was held.
+      const still = pts.every(p => Math.abs(p.x - pts[0].x) < 0.008 && Math.abs(p.y - pts[0].y) < 0.008);
+      if (still && last.t < 350) pts.splice(0, pts.length, pts[0], { x: pts[0].x, y: pts[0].y, t: 40 });
+      if (this.fast !== false && await this.fastTouch(pts)) return;
+      await this.w3cTouch(pts, last);
     }, false, points.length > 2 ? 'swipe' : 'tap');
+  }
+
+  // Patched WebDriverAgent: one request, no accessibility lookups.
+  async fastTouch(pts) {
+    const land = this.videoLandscape;
+    const W = land ? this.portrait.height : this.portrait.width;
+    const H = land ? this.portrait.width : this.portrait.height;
+    const P = (p) => ({ x: Math.round(Math.min(Math.max(p.x, 0), 0.999) * W * 10) / 10, y: Math.round(Math.min(Math.max(p.y, 0), 0.999) * H * 10) / 10 });
+    const out = pts.map(p => ({ ...P(p), t: Math.max(0, Math.round(p.t)) }));
+    if (out.length === 1) out.push({ ...out[0], t: 50 });               // a tap needs a short hold
+    else if (out[out.length - 1].t < 30) out[out.length - 1].t = 30;
+    try {
+      await this.wda('POST', '/fast/touch', { points: out, orientation: land ? this.orientation : 1 }, 10000);
+      if (this.fast !== true) { this.fast = true; this.log('fast touch available'); }
+      return true;
+    } catch (e) {
+      if (e.status === 404 || /unhandled endpoint|unknown command/i.test(e.message)) {
+        this.fast = false;
+        this.log('this WebDriverAgent has no /fast/touch (stock build): using the slower W3C actions. Reinstall WebDriverAgent.ipa from this app version for instant touches.');
+        return false;
+      }
+      throw e;
+    }
+  }
+
+  // Stock WebDriverAgent: W3C actions (it looks up the front app and resolves every point).
+  async w3cTouch(pts, last) {
+    const W = this.size.width, H = this.size.height;
+    const P = (p) => ({ x: Math.round(Math.min(Math.max(p.x, 0), 0.999) * W * 10) / 10, y: Math.round(Math.min(Math.max(p.y, 0), 0.999) * H * 10) / 10 });
+    const actions = [{ type: 'pointerMove', duration: 0, ...P(pts[0]) }, { type: 'pointerDown', button: 0 }];
+    for (let i = 1; i < pts.length; i++) {
+      actions.push({ type: 'pointerMove', duration: Math.max(1, Math.round(pts[i].t - pts[i - 1].t)), ...P(pts[i]) });
+    }
+    if (pts.length === 1 || actions.length === 2) actions.push({ type: 'pause', duration: Math.max(40, Math.round(last.t)) });
+    actions.push({ type: 'pointerUp', button: 0 });
+    await this.wda('POST', `/session/${this.sessionId}/actions`, {
+      actions: [{ type: 'pointer', id: 'finger1', parameters: { pointerType: 'touch' }, actions }]
+    });
   }
 
   // Mouse wheel -> short swipe at the pointer position.

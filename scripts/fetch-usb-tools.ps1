@@ -6,7 +6,10 @@
 #>
 param(
   [string]$GoIosVersion = 'v1.3.2',
-  [string]$WdaVersion = 'v16.15.3'
+  [string]$WdaVersion = 'v16.15.3',
+  # A WebDriverAgentRunner-Runner.zip built with scripts/wda-patch (fast touches).
+  # Without it, Appium's stock build is downloaded (works, but each touch is slow).
+  [string]$WdaZip = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -22,9 +25,14 @@ New-Item -ItemType Directory -Force $goDir | Out-Null
 Expand-Archive $goZip -DestinationPath $goDir -Force
 if (-not (Test-Path (Join-Path $goDir 'ios.exe'))) { throw 'ios.exe missing from go-ios download' }
 
-Write-Host "Downloading WebDriverAgent $WdaVersion"
 $wdaZip = Join-Path $tmp 'wda.zip'
-Invoke-WebRequest "https://github.com/appium/WebDriverAgent/releases/download/$WdaVersion/WebDriverAgentRunner-Runner.zip" -OutFile $wdaZip
+if ($WdaZip) {
+  Write-Host "Using WebDriverAgent build $WdaZip"
+  Copy-Item $WdaZip $wdaZip
+} else {
+  Write-Host "Downloading WebDriverAgent $WdaVersion"
+  Invoke-WebRequest "https://github.com/appium/WebDriverAgent/releases/download/$WdaVersion/WebDriverAgentRunner-Runner.zip" -OutFile $wdaZip
+}
 $payload = Join-Path $tmp 'Payload'
 Expand-Archive $wdaZip -DestinationPath $payload -Force
 Get-ChildItem -Recurse -Directory $payload -Filter '*.dSYM' | Remove-Item -Recurse -Force   # debug symbols: not needed on the phone

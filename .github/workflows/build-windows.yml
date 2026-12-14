@@ -16,9 +16,41 @@ permissions:
 
 env:
   UXPLAY_REF: 5f22d59de902a3ce41c24ad76780ae5b97a53ce1
+  WDA_REF: v16.15.3
 
 jobs:
+  # WebDriverAgent with the fast-touch patch (scripts/wda-patch), built unsigned on macOS
+  # exactly like Appium builds its release; Sideloadly signs it on the user's PC.
+  wda:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out WebDriverAgent
+        uses: actions/checkout@v4
+        with:
+          repository: appium/WebDriverAgent
+          ref: ${{ env.WDA_REF }}
+          path: wda-src
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.4'
+      - name: Apply fast-touch patch and build for real devices
+        working-directory: wda-src
+        run: |
+          cp ../scripts/wda-patch/FBTouchActionCommands.m WebDriverAgentLib/Commands/FBTouchActionCommands.m
+          export DERIVED_DATA_PATH=appium_wda_ios SCHEME=WebDriverAgentRunner DESTINATION="generic/platform=iOS"
+          export WD=appium_wda_ios/Build/Products/Debug-iphoneos ZIP_PKG_NAME=WebDriverAgentRunner-Runner.zip
+          sh Scripts/ci/build-real.sh
+          unzip -l WebDriverAgentRunner-Runner.zip | tail -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wda-fast
+          path: wda-src/WebDriverAgentRunner-Runner.zip
+          retention-days: 3
+
   windows:
+    needs: wda
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -83,10 +115,15 @@ jobs:
           if (-not $alive) { Write-Warning "uxplay.exe exited during the smoke test (exit code $($p.ExitCode)); check the log above." }
           Write-Host "UxPlay smoke test passed (still running after 10 s: $alive)"
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: wda-fast
+          path: tmp/wda-fast
+
       - name: Download go-ios and WebDriverAgent (USB control)
         shell: pwsh
         run: |
-          ./scripts/fetch-usb-tools.ps1
+          ./scripts/fetch-usb-tools.ps1 -WdaZip tmp/wda-fast/WebDriverAgentRunner-Runner.zip
           & vendor/go-ios/ios.exe version
           tar.exe -t -f vendor/wda/WebDriverAgent.ipa | Select-Object -First 5
 
