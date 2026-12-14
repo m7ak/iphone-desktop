@@ -25,16 +25,16 @@ New-Item -ItemType Directory -Force $goDir | Out-Null
 Expand-Archive $goZip -DestinationPath $goDir -Force
 if (-not (Test-Path (Join-Path $goDir 'ios.exe'))) { throw 'ios.exe missing from go-ios download' }
 
-$wdaZip = Join-Path $tmp 'wda.zip'
+$wdaTmpZip = Join-Path $tmp 'wda.zip'
 if ($WdaZip) {
   Write-Host "Using WebDriverAgent build $WdaZip"
-  Copy-Item $WdaZip $wdaZip
+  Copy-Item $WdaZip $wdaTmpZip
 } else {
   Write-Host "Downloading WebDriverAgent $WdaVersion"
-  Invoke-WebRequest "https://github.com/appium/WebDriverAgent/releases/download/$WdaVersion/WebDriverAgentRunner-Runner.zip" -OutFile $wdaZip
+  Invoke-WebRequest "https://github.com/appium/WebDriverAgent/releases/download/$WdaVersion/WebDriverAgentRunner-Runner.zip" -OutFile $wdaTmpZip
 }
 $payload = Join-Path $tmp 'Payload'
-Expand-Archive $wdaZip -DestinationPath $payload -Force
+Expand-Archive $wdaTmpZip -DestinationPath $payload -Force
 Get-ChildItem -Recurse -Directory $payload -Filter '*.dSYM' | Remove-Item -Recurse -Force   # debug symbols: not needed on the phone
 $wdaDir = Join-Path $Root 'vendor\wda'
 New-Item -ItemType Directory -Force $wdaDir | Out-Null
