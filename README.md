@@ -143,7 +143,7 @@ Video: AirPlay (with sound) or *Video Source → USB cable* (no sound, ~30 fps M
 
 ## 5b. Alternative: ESP32 Bluetooth bridge (optional)
 
-Set *iPhone Control → Backend → ESP32* only if you prefer a Bluetooth HID dongle.
+Choose *iPhone Control → ESP32 Bluetooth bridge* only if you prefer a Bluetooth HID dongle.
 
 
 ### a) Flash the ESP32

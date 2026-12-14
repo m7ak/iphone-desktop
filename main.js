@@ -132,8 +132,8 @@ async function setBackend(b) {
 
 function controlMenu() {
   const backendItems = [
-    { label: 'Prin cablu USB (WebDriverAgent)', type: 'radio', checked: useWda(), click: () => setBackend('wda') },
-    { label: 'Prin placă ESP32 (Bluetooth)', type: 'radio', checked: !useWda(), click: () => setBackend('esp32') },
+    { label: 'USB cable (WebDriverAgent)', type: 'radio', checked: useWda(), click: () => setBackend('wda') },
+    { label: 'ESP32 Bluetooth bridge', type: 'radio', checked: !useWda(), click: () => setBackend('esp32') },
     { type: 'separator' },
     { label: 'Send mouse && keyboard to iPhone', type: 'checkbox', checked: config.get('controlEnabled'), click: (i) => { config.set('controlEnabled', i.checked); send('settings', config.all()); } }
   ];
