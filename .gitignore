@@ -7,3 +7,4 @@ vendor/go-ios/*
 vendor/wda/*
 !vendor/go-ios/README.txt
 !vendor/wda/README.txt
+tmp/

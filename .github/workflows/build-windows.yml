@@ -90,6 +90,17 @@ jobs:
           & vendor/go-ios/ios.exe version
           tar.exe -t -f vendor/wda/WebDriverAgent.ipa | Select-Object -First 5
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build go-ios with Apple root CA fix (developer image signing)
+        shell: pwsh
+        run: |
+          ./scripts/build-go-ios.ps1 -LiveTest
+          & vendor/go-ios/ios.exe version
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
