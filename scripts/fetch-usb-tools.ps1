@@ -39,4 +39,5 @@ Pop-Location
 $head = [IO.File]::ReadAllBytes($ipa)[0..1]
 if (-not (Test-Path $ipa) -or $head[0] -ne 0x50 -or $head[1] -ne 0x4B) { throw 'could not create WebDriverAgent.ipa (not a zip)' }
 Remove-Item -Recurse -Force $tmp
+Invoke-WebRequest "https://raw.githubusercontent.com/appium/WebDriverAgent/$WdaVersion/LICENSE" -OutFile (Join-Path (Split-Path $ipa) 'LICENSE-WebDriverAgent.txt')
 Write-Host "OK: $goDir\ios.exe and $ipa"

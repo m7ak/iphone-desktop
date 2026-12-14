@@ -16,8 +16,16 @@
 
 const { EventEmitter } = require('events');
 
+// Loaded on first use: the native serialport module is only needed for the ESP32 backend.
+let serialLoaded = false;
 let SerialPortLib = null;
-try { SerialPortLib = require('serialport'); } catch (_) { /* reported in status */ }
+function loadSerial() {
+  if (!serialLoaded) {
+    serialLoaded = true;
+    try { SerialPortLib = require('serialport'); } catch (_) { /* reported in status */ }
+  }
+  return SerialPortLib;
+}
 
 const BAUD = 115200;
 const KNOWN_USB_VENDORS = ['10c4', '1a86', '0403', '303a', '2341', '239a']; // CP210x, CH34x, FTDI, Espressif, Arduino, Adafruit
@@ -46,7 +54,7 @@ class HidBridge extends EventEmitter {
 
   status() {
     return {
-      available: !!SerialPortLib,
+      available: serialLoaded ? !!SerialPortLib : true,
       serial: this.serialOk,
       ble: this.bleConnected,
       port: this.portPath,
@@ -61,12 +69,12 @@ class HidBridge extends EventEmitter {
 
   async start() {
     this.closed = false;
-    if (!SerialPortLib || !this.config.get('hidEnabled')) { this.emitStatus(); return; }
+    if (!loadSerial() || !this.config.get('hidEnabled')) { this.emitStatus(); return; }
     await this.connect();
   }
 
   async listPorts() {
-    if (!SerialPortLib) return [];
+    if (!loadSerial()) return [];
     try { return await SerialPortLib.SerialPort.list(); } catch (_) { return []; }
   }
 

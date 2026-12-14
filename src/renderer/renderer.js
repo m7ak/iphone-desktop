@@ -60,11 +60,28 @@ if (typeof VideoDecoder === 'undefined') {
   toast('This Electron build has no WebCodecs H.264 decoder.');
 }
 
+// Configured source: 'auto' | 'airplay' | 'usb' | capture-device id
+function cfgSrc() { return state.settings.videoSource || 'auto'; }
+function airplayLive() { return player.hasFrame && state.ux.state === 'connected'; }
+// What is on screen right now. 'auto' prefers AirPlay (60 fps, sound) while the iPhone
+// mirrors, and falls back to the USB picture when mirroring is off. While AirPlay is
+// live the USB stream is stopped, so the phone spends no CPU on screenshots and
+// touches are handled faster.
+function effSrc() {
+  const c = cfgSrc();
+  if (c !== 'auto') return c;
+  if (airplayLive()) return 'airplay';
+  return (state.control.backend === 'wda' && state.control.ready) ? 'usb' : 'airplay';
+}
+
 window.iphone.on('video-frame', (f) => {
-  if (state.settings.videoSource && state.settings.videoSource !== 'airplay') return;
+  const c = cfgSrc();
+  if (c !== 'airplay' && c !== 'auto') return;
+  const had = player.hasFrame;
   player.feed(f);
+  if (!had && player.hasFrame) { applyUsbVideo(); updateView(); }
 });
-window.iphone.on('video-reset', () => { player.reset(); updateView(); });
+window.iphone.on('video-reset', () => { player.reset(); applyUsbVideo(); updateView(); });
 window.iphone.on('video-activity', ({ active }) => { state.active = active; updateView(); });
 
 // ---------------- video: capture card / virtual camera ----------------
@@ -81,7 +98,7 @@ listVideoDevices();
 
 // USB video: WebDriverAgent's MJPEG stream, forwarded over the cable to 127.0.0.1:9100
 function applyUsbVideo() {
-  const want = (state.settings.videoSource === 'usb') && state.control.ready;
+  const want = effSrc() === 'usb' && state.control.ready;
   if (want && !usbvideo.getAttribute('src')) usbvideo.src = 'http://127.0.0.1:9100/?t=' + Date.now();
   if (!want && usbvideo.getAttribute('src')) { usbvideo.removeAttribute('src'); state.usbLive = false; }
 }
@@ -101,11 +118,11 @@ setInterval(() => {
 }, 500);
 
 async function applyVideoSource() {
-  const src = state.settings.videoSource || 'airplay';
+  const src = cfgSrc();
   if (state.cameraStream) { state.cameraStream.getTracks().forEach(t => t.stop()); state.cameraStream = null; }
   camera.srcObject = null;
   applyUsbVideo();
-  if (src !== 'airplay' && src !== 'usb') {
+  if (src !== 'airplay' && src !== 'usb' && src !== 'auto') {
     try {
       state.cameraStream = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -128,14 +145,14 @@ camera.addEventListener('resize', () => {
 function setDot(id, cls) { const d = $(id); d.className = 'dot ' + (cls || ''); }
 
 function mirroringVisible() {
-  const src = state.settings.videoSource || 'airplay';
+  const src = effSrc();
   if (src === 'usb') return state.usbLive;
   if (src !== 'airplay') return !!state.cameraStream;
-  return player.hasFrame && state.ux.state === 'connected';
+  return airplayLive();
 }
 
 function updateView() {
-  const src = state.settings.videoSource || 'airplay';
+  const src = effSrc();
   const showMirror = mirroringVisible();
   canvas.classList.toggle('hidden', !(showMirror && src === 'airplay'));
   usbvideo.classList.toggle('hidden', !(showMirror && src === 'usb'));
@@ -181,6 +198,7 @@ window.iphone.on('settings', (s) => {
 window.iphone.on('uxplay-state', (s) => {
   state.ux = s;
   if (s.state !== 'connected') player.reset();
+  applyUsbVideo();
   updateView();
 });
 window.iphone.on('control-status', (s) => { state.control = s; applyUsbVideo(); updateView(); });
@@ -200,7 +218,7 @@ function controllable() {
 }
 function useWda() { return state.control.backend === 'wda'; }
 function currentVideoEl() {
-  const src = state.settings.videoSource || 'airplay';
+  const src = effSrc();
   return src === 'airplay' ? canvas : src === 'usb' ? usbvideo : camera;
 }
 
@@ -340,7 +358,7 @@ window.iphone.on('calibration', (c) => {
 // ---------------- screenshot ----------------
 
 window.iphone.on('request-screenshot', async () => {
-  const src = state.settings.videoSource || 'airplay';
+  const src = effSrc();
   let source = null;
   if (src === 'usb') { toast('For the USB source use “Take Screenshot → With iPhone frame”'); return; }
   if (src === 'airplay' && player.hasFrame) source = canvas;

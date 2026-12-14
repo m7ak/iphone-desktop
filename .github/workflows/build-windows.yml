@@ -60,7 +60,7 @@ jobs:
 
       - name: Bundle uxplay.exe + DLLs + GStreamer plugins
         shell: msys2 {0}
-        run: bash scripts/bundle-uxplay.sh "$(cygpath -u "$GITHUB_WORKSPACE")/vendor/uxplay"
+        run: UXPLAY_SRC="$(cygpath -u "$GITHUB_WORKSPACE")/uxplay-src" bash scripts/bundle-uxplay.sh "$(cygpath -u "$GITHUB_WORKSPACE")/vendor/uxplay"
 
       - name: Smoke test bundled UxPlay (without MSYS2 on PATH)
         shell: pwsh

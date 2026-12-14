@@ -214,8 +214,9 @@ function showContextMenu() {
     {
       label: 'Video Source',
       submenu: [
-        { label: 'AirPlay (Screen Mirroring, Wi-Fi)', type: 'radio', checked: src === 'airplay', click: () => setVideoSource('airplay') },
-        { label: 'USB cable (WebDriverAgent, no sound)', type: 'radio', checked: src === 'usb', enabled: useWda(), click: () => setVideoSource('usb') },
+        { label: 'Auto (AirPlay 60 fps when mirroring, else USB)', type: 'radio', checked: !src || src === 'auto', click: () => setVideoSource('auto') },
+        { label: 'AirPlay only (Screen Mirroring, Wi-Fi, sound)', type: 'radio', checked: src === 'airplay', click: () => setVideoSource('airplay') },
+        { label: 'USB cable only (no sound, up to ~30 fps)', type: 'radio', checked: src === 'usb', enabled: useWda(), click: () => setVideoSource('usb') },
         ...(videoDevices.length ? [{ type: 'separator' }] : []),
         ...videoDevices.map(d => ({
           label: d.label || `Camera ${d.deviceId.slice(0, 6)}`, type: 'radio', checked: src === d.deviceId,

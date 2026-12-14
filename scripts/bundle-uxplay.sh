@@ -59,5 +59,32 @@ while [ ${#queue[@]} -gt 0 ]; do
   done < <(collect "$cur")
 done
 
+# License texts of everything bundled (UxPlay is GPL-3.0, GStreamer LGPL, ...).
+LIC="$DEST/licenses"
+mkdir -p "$LIC"
+if [ -n "${UXPLAY_SRC:-}" ] && [ -f "$UXPLAY_SRC/LICENSE" ]; then cp -f "$UXPLAY_SRC/LICENSE" "$LIC/UxPlay-LICENSE.txt"; fi
+declare -A PKGS=()
+for f in "$PREFIX/bin/uxplay.exe" "$DEST"/*.dll "$DEST"/lib/gstreamer-1.0/*.dll "$DEST"/libexec/gstreamer-1.0/*.exe; do
+  [ -f "$f" ] || continue
+  src="$f"
+  case "$f" in
+    "$DEST"/lib/*) src="$PLUGDIR/$(basename "$f")" ;;
+    "$DEST"/libexec/*) src="$PREFIX/libexec/gstreamer-1.0/$(basename "$f")" ;;
+    "$DEST"/*) [ "$(basename "$f")" = uxplay.exe ] || src="$PREFIX/bin/$(basename "$f")" ;;
+  esac
+  pkg="$(pacman -Qqo "$src" 2>/dev/null || true)"
+  [ -n "$pkg" ] && PKGS[$pkg]=1
+done
+: > "$LIC/PACKAGES.txt"
+for pkg in "${!PKGS[@]}"; do
+  pacman -Qi "$pkg" | awk -v p="$pkg" '/^Version/{v=$3} /^Licenses/{sub(/^Licenses *: */,""); l=$0} /^URL/{u=$3} END{print p" "v"  ["l"]  "u}' >> "$LIC/PACKAGES.txt"
+  short="${pkg#${MINGW_PACKAGE_PREFIX:-mingw-w64-ucrt-x86_64}-}"
+  for d in "$PREFIX/share/licenses/$short" "$PREFIX/share/licenses/$pkg"; do
+    [ -d "$d" ] && { mkdir -p "$LIC/$short"; cp -rf "$d"/. "$LIC/$short/"; }
+  done
+done
+sort -o "$LIC/PACKAGES.txt" "$LIC/PACKAGES.txt"
+echo "License texts for ${#PKGS[@]} packages copied to $LIC"
+
 echo "Bundled $(ls "$DEST"/*.dll | wc -l) DLLs and $(ls "$DEST"/lib/gstreamer-1.0/*.dll | wc -l) plugins into $DEST"
 "$DEST/uxplay.exe" -h >/dev/null 2>&1 && echo "uxplay.exe starts OK" || echo "warning: uxplay.exe -h returned non-zero (check missing DLLs)"

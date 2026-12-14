@@ -339,12 +339,18 @@ class WdaBridge extends EventEmitter {
       try { await this.wda('GET', `/session/${this.sessionId}/window/size`, null, 5000); return true; } catch (_) { this.sessionId = ''; }
     }
     try {
-      const v = await this.wda('POST', '/session', { capabilities: { alwaysMatch: {}, firstMatch: [{}] } }, 30000);
+      // No quiescence/idle waits and compact replies: each touch returns as soon as it is performed.
+      const caps = { shouldWaitForQuiescence: false, shouldUseTestManagerForVisibilityDetection: false, shouldUseCompactResponses: true };
+      const v = await this.wda('POST', '/session', { capabilities: { alwaysMatch: caps, firstMatch: [{}] } }, 30000);
       this.sessionId = (v && v.sessionId) || '';
       if (!this.sessionId) return false;
       // Do not wait for the app to become idle before each action: much lower latency.
       await this.wda('POST', `/session/${this.sessionId}/appium/settings`, {
-        settings: { waitForIdleTimeout: 0, animationCoolOffTimeout: 0, mjpegServerFramerate: 30, mjpegScalingFactor: 60, mjpegServerScreenshotQuality: 60 }
+        settings: {
+          waitForIdleTimeout: 0, animationCoolOffTimeout: 0, useFirstMatch: true,
+          // USB picture: half-size JPEGs keep the phone's screenshot loop cheap, so touches stay fast.
+          mjpegServerFramerate: 30, mjpegScalingFactor: 50, mjpegServerScreenshotQuality: 50
+        }
       }).catch(() => {});
       await this.refreshSize();
       return true;
@@ -371,13 +377,19 @@ class WdaBridge extends EventEmitter {
 
   // Serialize commands so gestures are replayed in order; drop backlog beyond a few.
   // Typed text still waiting in the batch buffer goes first, so order is preserved.
-  enqueue(fn, isTyping = false) {
+  enqueue(fn, isTyping = false, label = 'command') {
     if (this.state !== 'ready') return;
     if (!isTyping) this.flushTyping();
-    if (this.pending > 4) return;
+    if (this.pending > 4) { this.log(`dropped ${label}: ${this.pending} commands still pending`); return; }
     this.pending++;
+    const queuedAt = Date.now();
     this.queue = this.queue.then(async () => {
-      try { await fn(); } catch (e) {
+      const t0 = Date.now();
+      try {
+        await fn();
+        // Timing in the log shows where any delay comes from (queue wait vs. the phone).
+        this.log(`${label}: waited ${t0 - queuedAt} ms, phone took ${Date.now() - t0} ms`);
+      } catch (e) {
         this.log('command failed: ' + e.message);
         if (e.invalidSession) { this.sessionId = ''; await this.ensureSession(); }
       } finally { this.pending--; }
@@ -405,7 +417,7 @@ class WdaBridge extends EventEmitter {
       await this.wda('POST', `/session/${this.sessionId}/actions`, {
         actions: [{ type: 'pointer', id: 'finger1', parameters: { pointerType: 'touch' }, actions }]
       });
-    });
+    }, false, points.length > 2 ? 'swipe' : 'tap');
   }
 
   // Mouse wheel -> short swipe at the pointer position.
@@ -428,7 +440,7 @@ class WdaBridge extends EventEmitter {
     this.typeTimer = null;
     const t = this.typeBuf;
     this.typeBuf = '';
-    if (t) this.enqueue(() => this.wda('POST', `/session/${this.sessionId}/wda/keys`, { value: Array.from(t), frequency: 60 }), true);
+    if (t) this.enqueue(() => this.wda('POST', `/session/${this.sessionId}/wda/keys`, { value: Array.from(t), frequency: 60 }), true, 'type');
   }
 
   button(name) { // home | volumeUp | volumeDown

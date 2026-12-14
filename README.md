@@ -1,230 +1,135 @@
 # iPhone Desktop
 
-Your real iPhone 14 Pro, live on the Windows 11 desktop: a frameless, transparent,
-draggable window drawn as an iPhone 14 Pro (Dynamic Island, side buttons, rounded
-display), showing the phone's screen over **AirPlay Screen Mirroring** with sound,
-and forwarding your **mouse and keyboard** to the phone.
+![iPhone Desktop: your iPhone in a floating frame on the Windows desktop](docs/images/hero.jpg)
 
-## Quick install (no build tools needed)
+**iPhone Desktop** puts your real iPhone on the Windows desktop, inside a floating iPhone frame. You see the phone's screen live and control it with your own mouse and keyboard.
 
-1. Open the repository's **Releases** page and download **`iPhone Desktop Setup x.y.z.exe`** (or the portable `iPhone Desktop x.y.z.exe`).
-2. Run it. If Windows SmartScreen warns about an unknown publisher (the app isn't code-signed), click **More info → Run anyway**.
-3. On first start Windows asks to allow **uxplay** through the firewall: tick **Private networks** → **Allow**.
-4. On the iPhone: Control Center → Screen Mirroring → **iPhone Desktop**.
+- **Picture:** AirPlay Screen Mirroring at up to **60 fps with sound**, decoded on your graphics card. The window turns to landscape when the phone does.
+- **Control:** over the **USB cable**. A click is a tap, dragging is a swipe, the mouse wheel scrolls, and you can type with your keyboard. No extra hardware, and no paid Apple developer account.
+- **Frame:** frameless, always on top, draggable by the bezel. Sizes 50 / 75 / 100 %, screenshots, and a right-click menu for everything.
 
-The AirPlay receiver (UxPlay + GStreamer) is already inside. Everything below is only needed to build it yourself or to set up mouse/keyboard control (section 5).
+![Demo: connect screen, live picture, automatic rotation](docs/images/demo.gif)
 
-```
-iPhone ──AirPlay (Wi-Fi)──▶ UxPlay.exe ──RTP/H.264 on 127.0.0.1──▶ Electron ──WebCodecs (GPU)──▶ <canvas> in the frame
-   ▲                         └─ audio ─▶ WASAPI speakers
-   └──Bluetooth LE HID (mouse+keyboard)── ESP32 board ◀──USB serial── Electron (your clicks & keys)
-```
+<sub>The demo shows a test picture sent through the app's real video path. On your PC you see your own iPhone's screen.</sub>
 
-## How each part works (and why)
+---
 
-| Part | How | Notes |
-|---|---|---|
-| Discovery and AirPlay protocol | [UxPlay](https://github.com/FDH2/UxPlay), open-source AirPlay mirroring server, built for Windows by the setup script | UxPlay ≥ 1.74 has its own mDNS, so Apple Bonjour is **not** needed |
-| Video into the frame | UxPlay's official `-vrtp` option sends the decrypted H.264 as RTP to `127.0.0.1`; `src/main/rtp-h264.js` reassembles frames (RFC 6184); the renderer decodes them with the hardware `VideoDecoder` (WebCodecs) | No extra UxPlay window, no re-encoding, and very little latency added on top of AirPlay itself |
-| Audio | Played by UxPlay through WASAPI (`audioSink` setting) | |
-| Rotation | Frame size from the decoder tells portrait from landscape; the window and frame rotate automatically | Can also be set by hand from the menu |
-| Mouse and keyboard | AirPlay is display-only, and iOS only accepts input from a Bluetooth or USB **HID device**. Windows does not let apps act as a Bluetooth HID peripheral (it reserves the HID service), so a **$5–10 ESP32 board** does it: it pairs with the iPhone as a BLE keyboard + mouse and takes commands from the app over USB | Firmware in `firmware/esp32-ble-hid` |
-| Pointer placement | iOS treats a mouse as a *relative* pointer (AssistiveTouch). Each click homes the pointer to the top-left corner (iOS stops it there), then moves it a calibrated number of steps at a constant speed | Calibrate once with **right-click → iPhone Control → Calibrate Pointer…** |
-| Fallback video | Any capture card or virtual camera (for example, an HDMI capture of the iPhone over a Lightning/USB-C → HDMI adapter) can be picked under **right-click → Video Source** | |
+## What you need
 
-## Project layout
-
-```
-iphone-desktop/
-├─ package.json            scripts + electron-builder config
-├─ main.js                 window, context menu, IPC, wiring
-├─ preload.js              safe renderer API (contextIsolation)
-├─ src/main/
-│  ├─ uxplay-manager.js    find / spawn / supervise / restart UxPlay
-│  ├─ rtp-h264.js          UDP RTP receiver + H.264 depacketizer
-│  ├─ hid-bridge.js        ESP32 serial protocol, pointer model, calibration
-│  └─ config.js            settings.json in %APPDATA%\iPhone Desktop
-├─ src/renderer/
-│  ├─ index.html           device frame, iOS-style connect screen
-│  ├─ styles.css           iPhone 14 Pro hardware rendering
-│  ├─ renderer.js          view state, input capture, screenshots
-│  ├─ h264-player.js       WebCodecs low-latency player
-│  └─ input.js             KeyboardEvent.code → HID usage table
-├─ scripts/
-│  ├─ setup-windows.ps1    installs MSYS2 + GStreamer, builds and bundles UxPlay, firewall
-│  └─ bundle-uxplay.sh     copies uxplay.exe + DLLs + GStreamer plugins into vendor/uxplay
-├─ firmware/esp32-ble-hid/ PlatformIO project (ESP32, ESP32-S3, ESP32-C3)
-├─ vendor/uxplay/          filled by the setup script; shipped inside the installer
-└─ test/                   depacketizer unit tests (npm test)
-```
-
-## 1. Install on Windows 11
-
-Prerequisites: [Node.js 20+ LTS](https://nodejs.org) and Git. `winget` is built into Windows 11.
-
-```powershell
-winget install OpenJS.NodeJS.LTS Git.Git
-```
-
-Open a new PowerShell in the project folder:
-
-```powershell
-npm install
-npm run setup:uxplay
-```
-
-`setup:uxplay` (about 10–20 minutes the first time):
-1. installs MSYS2 if needed
-2. installs GCC, CMake and GStreamer (`base`, `good`, `bad`, `libav`)
-3. builds UxPlay at a pinned commit
-4. bundles `uxplay.exe` with its DLLs and plugins into `vendor\uxplay`
-5. asks for admin once to add an inbound firewall rule (Private networks)
-
-Options:
-- `-UxPlayRef v1.73.7 -UseBonjour`: build the last tagged release instead. That needs the *Bonjour SDK for Windows* installed first.
-- `-FullPlugins`: bundle every GStreamer plugin.
-
-To pass these, run the script directly:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1 -FullPlugins
-```
-
-Make sure your network profile is **Private**: Settings → Network & internet → Wi-Fi (or Ethernet) → your network → *Private network*. On a *Public* network Windows blocks discovery.
-
-## 2. Run
-
-```powershell
-npm start
-```
-
-The phone appears at the right edge of the screen, showing the connect screen.
-
-## 3. Build the installer (.exe)
-
-```powershell
-npm run dist
-```
-
-This produces two files in `dist\`:
-- `iPhone Desktop Setup 1.0.0.exe` (installer)
-- `iPhone Desktop 1.0.0.exe` (portable)
-
-UxPlay and GStreamer from `vendor\uxplay` are bundled, so the target PC does not need MSYS2. Run `setup:uxplay` before `dist`.
-
-## 4. Connect your iPhone 14 Pro: mirroring
-
-1. iPhone and PC on the **same Wi-Fi**, with no guest network or "AP/client isolation".
-2. On the iPhone, swipe down from the top-right corner to open **Control Center**.
-3. Tap **Screen Mirroring** (two overlapping rectangles).
-4. Choose **iPhone Desktop**.
-
-The connect screen is replaced by your live screen, with audio from the PC speakers. Rotate the phone and the window rotates with it.
-
-To stop, tap **Stop Mirroring** in Control Center. If the receiver doesn't show up, use **right-click → Restart Mirroring**, and check **right-click → Open UxPlay Log**.
-
-## 5. Mouse and keyboard control over the USB cable (default, no extra hardware)
-
-The app controls the iPhone through **WebDriverAgent** (Apple's XCTest automation, open source from Appium),
-started over the cable by the bundled **go-ios**. Click = tap, drag = swipe, wheel = scroll, typing = keyboard.
-
-One-time setup:
-1. Install **iTunes** from apple.com (not the Microsoft Store version) – it provides Apple's USB driver.
-2. Install **Sideloadly** (sideloadly.io).
-3. Connect the iPhone with the cable, unlock it and tap **Trust**.
-4. Right-click the phone → *iPhone Control* → **Show WebDriverAgent.ipa**. Drag that file into Sideloadly,
-   enter a free Apple ID, press *Start*.
-5. On the iPhone: *Settings → General → VPN & Device Management* → trust your Apple ID.
-6. *Settings → Privacy & Security → Developer Mode* → On (the app makes this option appear) → restart the phone.
-7. Start iPhone Desktop: the status line shows *Control: ready*.
-
-With a free Apple ID the app signature expires after **7 days** – re-sign the IPA in Sideloadly (status shows *expired*).
-Video: AirPlay (with sound) or *Video Source → USB cable* (no sound, ~30 fps MJPEG from WebDriverAgent).
-
-## 5b. Alternative: ESP32 Bluetooth bridge (optional)
-
-Choose *iPhone Control → ESP32 Bluetooth bridge* only if you prefer a Bluetooth HID dongle.
-
-
-### a) Flash the ESP32
-
-Any ESP32, ESP32-S3 or ESP32-C3 dev board works. The plain ESP32 or the ESP32-C3 "SuperMini" are the cheapest.
-
-```powershell
-pip install platformio
-cd firmware\esp32-ble-hid
-pio run -e esp32dev -t upload
-```
-
-Use `-e esp32-s3` or `-e esp32-c3` for those boards; on S3/C3 boards, plug into the native USB port. If Windows doesn't show a COM port, install the CP210x or CH340 driver for your board. Leave the board plugged into the PC. The app finds it by itself: the connect screen shows **Touch control: pair "iPhone Desktop Input"**.
-
-### b) iPhone settings
-
-1. **Settings → Accessibility → Touch → AssistiveTouch → On.**
-2. **Settings → Bluetooth** → tap **iPhone Desktop Input** to pair it. Accept the pairing request; no code is needed.
-3. **Settings → Accessibility → Touch → AssistiveTouch → Devices → iPhone Desktop Input → Customize Additional Buttons**:
-   - Button 4 → **Home**
-   - Button 5 → **App Switcher**
-
-   The app's menu items *Home* and *App Switcher* press these buttons.
-4. **Settings → Accessibility → Pointer Control → Automatically Hide Pointer → Off.** This keeps the pointer visible for calibration.
-5. Optional: AssistiveTouch → **Always Show Menu → Off**, to hide the floating button while a mouse is connected.
-6. **Settings → General → Keyboard → Hardware Keyboard → English → U.S.** The app sends US-layout key codes.
-
-### c) Calibrate (once, and again after changing AssistiveTouch *Tracking Speed*)
-
-1. Start mirroring and hold the iPhone in **portrait**.
-2. **Right-click → iPhone Control → Calibrate Pointer…**. The pointer jumps to a known spot.
-3. Click exactly on the **centre of the round grey pointer** in the mirrored image.
-
-Then:
-- A **left click** in the frame is a tap on the phone.
-- **Click-drag** is a swipe or drag.
-- The **mouse wheel** scrolls.
-- **Typing** goes to the phone.
-- **Ctrl acts as ⌘** by default, so Ctrl+C / Ctrl+V / Ctrl+Z work the iOS way (toggle in the menu).
-- *Paste Clipboard as Typing* types the PC clipboard into the phone.
-
-## Right-click menu
-
-Always on Top · Size 50 / 75 / 100 % (Ctrl + mouse wheel on the frame also steps sizes) · Rotate (Portrait / Landscape / Auto) · Take Screenshot (screen only, or with frame; saved to `Pictures\iPhone Desktop`) · Video Source (AirPlay or any capture device / virtual camera) · iPhone Control (toggle, Home, App Switcher, volume, play/pause, calibrate, re-home, reconnect bridge) · Restart Mirroring · Open UxPlay Log · Open Settings File · Quit.
-
-Drag the phone by its metal and black bezel. The screen area takes input.
-
-## Settings (`%APPDATA%\iPhone Desktop\settings.json`)
-
-| Setting | Values / effect |
+| | |
 |---|---|
-| `receiverName` | Name shown on the iPhone (default "iPhone Desktop") |
-| `uxplayPath` | Use a specific `uxplay.exe` |
-| `audioSink` | `wasapisink` (default), `directsoundsink`, `autoaudiosink`, or `"0"` for no PC audio |
-| `resolution` | e.g. `"1920x1080"`, sent to UxPlay as `-s` |
-| `maxFps` | Frame-rate cap (default 60) |
-| `extraUxplayArgs` | Extra UxPlay options, as an array of strings |
-| `rehomeEachClick` | `true` (default) homes the pointer before every click: most accurate. `false` is faster but can drift |
-| `stepCounts`, `stepIntervalMs` | Pointer step speed. Recalibrate after changing them |
-| `ctrlAsCommand` | Map Windows Ctrl to iOS ⌘ |
+| PC | Windows 10 or 11, 64-bit |
+| iPhone | iOS 17 or newer (tested on iPhone 14 Pro) |
+| Cable | A cable that carries **data**, not only charging. The original Apple cable works (USB-C → Lightning or USB-A → Lightning) |
+| Network | iPhone and PC on the **same Wi-Fi**, for the AirPlay picture |
+| Apple ID | Any Apple ID, including a free one. A separate one only for this app is a good idea |
 
-## Limits to know
+## Install, step by step
 
-- **Taps go through a mouse pointer, not touch.** iOS does not accept absolute positions from a Bluetooth mouse. Each tap is a short pointer move and click, which takes a fraction of a second. Taps are accurate after calibration, and re-homing on every click keeps them accurate. Multi-touch gestures such as pinch aren't possible. The AssistiveTouch menu covers Home, App Switcher, Control Center and similar actions.
-- **Resizing:** Windows can't resize transparent frameless windows by their edges. Use the Size presets or Ctrl + wheel; the aspect ratio stays locked.
-- **The bundled UxPlay is a development commit.** It's pinned to 1.74-dev for its built-in mDNS. The stable release (v1.73.7) works too, but needs Bonjour.
-- **Lip sync:** audio is played by UxPlay and video by the app. Sync is close but not frame-exact; adjust with `extraUxplayArgs: ["-al", "0.1"]` if needed.
-- **Protected video doesn't mirror.** iOS sends a black screen for DRM content (Netflix and similar) over AirPlay mirroring, on every receiver.
+### On the PC (once)
+
+1. **Install iTunes** from Apple's website: <https://www.apple.com/itunes/download/win64>. Use this download, not the Microsoft Store version. It installs the USB driver that lets Windows talk to the iPhone. You don't need to open iTunes.
+2. **Install Sideloadly** from <https://sideloadly.io>. It's free, and it puts the small helper app on your iPhone.
+3. **Install iPhone Desktop.** Download `iPhone.Desktop.Setup.x.y.z.exe` from [Releases](../../releases/latest) and run it.
+   - If Windows SmartScreen shows a blue warning, click **More info → Run anyway**. The app isn't code-signed.
+   - On first start, Windows asks about the firewall. Tick **Private networks** and click **Allow**. AirPlay needs this.
+
+### On the iPhone (once)
+
+4. Connect the iPhone to the PC with the cable. Unlock it and tap **Trust**, then enter your passcode.
+5. Put the helper app (WebDriverAgent) on the phone:
+   1. In iPhone Desktop, **right-click the frame → iPhone Control → Show WebDriverAgent.ipa**. A folder opens with the file selected.
+   2. Drag **WebDriverAgent.ipa** onto the IPA icon in **Sideloadly**.
+   3. Type your Apple ID, click **Start**, and enter the password, plus the code sent to your phone if asked.
+   4. Wait until Sideloadly says **Done**.
+6. On the iPhone, open **Settings → General → VPN & Device Management**. Tap your Apple ID, then tap **Trust**.
+7. Open **Settings → Privacy & Security → Developer Mode**, turn it **On**, and restart the phone. After the restart, tap **Turn On**.
+   - If you don't see *Developer Mode*, keep iPhone Desktop open with the phone connected for a few seconds, then look again. The app makes the option appear.
+
+> A new app called **WebDriverAgentRunner** appears on the phone. **Don't open it yourself.** If you tap it, it closes at once, which is normal. iPhone Desktop starts it in the background.
+
+### Every time
+
+8. Connect the cable, unlock the phone and start iPhone Desktop. Under **Touch control** the status goes *preparing → starting → **ready***. The first time this can take 1–2 minutes.
+
+<img src="docs/images/connect.jpg" width="300" alt="Connect screen showing AirPlay receiver: ready and Touch control: ready">
+
+9. For the picture with sound, open **Control Center** on the iPhone (swipe down from the top-right corner). Tap **Screen Mirroring**, then **iPhone Desktop**.
+   - If you don't use AirPlay, the picture comes over the cable instead: no sound, up to about 30 fps.
+
+While the app controls the phone, the iPhone shows **"Automation Running — hold both volume buttons to stop"**. iOS always shows this and it can't be hidden. Holding both volume buttons stops the control; the app restarts it by itself.
+
+### Every 7 days
+
+With a free Apple ID, Apple lets sideloaded apps run for 7 days. When **Touch control** says **expired**, open Sideloadly, drag `WebDriverAgent.ipa` in again and click **Start**. It takes about a minute.
+
+## Using it
+
+| On the PC | On the iPhone |
+|---|---|
+| Click | Tap |
+| Click and drag | Swipe or drag |
+| Hold the click | Long press |
+| Mouse wheel | Scroll |
+| Typing, Enter, Backspace | Typing |
+| Ctrl + V | Types the PC clipboard into the phone |
+| Ctrl + mouse wheel on the frame | Resize the window |
+| Drag the bezel | Move the window |
+
+Right-click the frame for the menu:
+- **Always on Top** and **Size** (50 / 75 / 100 %).
+- **Rotate**: automatic, portrait or landscape.
+- **Take Screenshot**, saved to `Pictures\iPhone Desktop`.
+- **Video Source**:
+  - **Auto** (recommended): AirPlay while the phone mirrors, otherwise the cable.
+  - **AirPlay only**.
+  - **USB cable only**.
+  - A capture card.
+- **iPhone Control**:
+  - Home, App Switcher, Control Center, Notifications.
+  - Volume, Lock, Wake.
+  - Paste clipboard.
+  - Restart USB control, and the control log.
+- **Restart Mirroring**, the logs, and **Quit**.
+
+## Speed
+
+- **Picture:** use AirPlay (**Video Source → Auto**). It runs at up to 60 fps, decoded by your graphics card, with very little delay. The cable picture is a fallback: the phone has to take screenshots, so it's limited to about 30 fps and is slower.
+- **Touches:** each click goes through Apple's automation service on the phone, which takes a short moment to perform it. It's fastest while AirPlay shows the picture, because the phone isn't busy taking screenshots then. The control log shows how long each command took (**right-click → iPhone Control → Open Control Log**).
 
 ## Troubleshooting
 
-- **"iPhone Desktop" doesn't appear in Screen Mirroring.** Check:
-  - The network profile is Private.
-  - The firewall rule exists (re-run `setup:uxplay`).
-  - Both devices are on the same subnet, and no VPN is on.
-  - Then **Restart Mirroring**.
-- **Connects but no picture:** open the UxPlay log. A `no such element` line means a GStreamer plugin is missing: re-run the setup with `-FullPlugins`.
-- **Touch control: ESP32 bridge not found.** Check the COM port driver. To force a port, set `"hidPort": "COM5"` in the settings file.
-- **Clicks land slightly off.** Recalibrate. Make sure AssistiveTouch *Tracking Speed* hasn't changed since you calibrated.
+| Problem | Fix |
+|---|---|
+| iTunes / Sideloadly don't see the phone | Try another cable, ideally an original Apple one: many cables only charge. Use a USB port on the back of the PC. Reinstall iTunes from the link above (not the Microsoft Store), then restart the PC |
+| Touch control: *turn on Developer Mode* | Step 7 above |
+| Touch control: *install WebDriverAgent* | Step 5 above |
+| Touch control: *trust your Apple ID in Settings* | Step 6 above |
+| Touch control: *expired* | Re-sign in Sideloadly (see *Every 7 days*) |
+| Touch control: *error – retrying* | Right-click → iPhone Control → **Open Control Log**, and look at the last lines. The PC needs internet the first time, to download Apple's developer image |
+| "iPhone Desktop" missing in Screen Mirroring | Same Wi-Fi on both, no VPN. Set the Wi-Fi network to *Private* in Windows settings. Allow the app in the firewall. Then right-click → **Restart Mirroring** |
+| Netflix and similar show black | iOS blocks protected video over AirPlay on every receiver |
 
-## Development
+## Ghid rapid (română)
 
-- `npm test` runs the RTP/H.264 depacketizer tests.
-- `npm start` runs from source.
+1. **PC:**
+   - Instalează **iTunes** de pe <https://www.apple.com/itunes/download/win64> (nu din Microsoft Store).
+   - Instalează **Sideloadly** de pe <https://sideloadly.io>.
+   - Instalează **iPhone Desktop** din [Releases](../../releases/latest).
+2. **Cablu:** conectează telefonul, deblochează-l și apasă **Trust**.
+3. **WebDriverAgent:** click dreapta pe ramă → *iPhone Control* → **Show WebDriverAgent.ipa**. Trage fișierul în Sideloadly, scrie Apple ID-ul și apasă **Start**.
+4. **iPhone:**
+   - *Settings → General → VPN & Device Management* → Apple ID-ul tău → **Trust**.
+   - *Settings → Privacy & Security* → **Developer Mode** → On → repornire.
+5. **Pornire:** deschide iPhone Desktop și așteaptă **Touch control: ready**. Pentru imagine cu sunet, pe iPhone deschizi Control Center → **Screen Mirroring** → **iPhone Desktop**.
+6. **La 7 zile:** cât timp folosești un Apple ID gratuit, refaci pasul 3 în Sideloadly.
+
+## License
+
+**Source-available, all rights reserved.** You may read the code, and you may download and use the app for your own personal, non-commercial use. You may not modify, redistribute or republish it elsewhere, or use it commercially, without written permission. See [LICENSE](LICENSE).
+
+The app includes third-party programs (UxPlay, GStreamer, go-ios, WebDriverAgent, Electron). Each keeps its own license, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+iPhone, iOS, AirPlay and Apple are trademarks of Apple Inc. This project is not affiliated with or endorsed by Apple Inc.
+
+How it works and how it is built: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

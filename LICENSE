@@ -1,0 +1,72 @@
+iPhone Desktop — Source-Available License (All Rights Reserved)
+
+Copyright (c) 2026 m7ak (https://github.com/m7ak). All rights reserved.
+
+This repository is published so that people can read the code and use the
+program for themselves. It is NOT open-source software. No license is granted
+except the limited permissions written below.
+
+1. Definitions
+   "Software" means the source code, scripts, build configuration,
+   documentation, images, videos and the compiled programs (installers and
+   executables) published by the copyright holder in this repository and its
+   GitHub Releases, excluding the Third-Party Components listed in section 6.
+   "Personal Use" means use by one natural person, on devices they own or
+   control, for private purposes that are not commercial.
+
+2. What you MAY do
+   a) View and read the source code, including on GitHub.
+   b) Download the official releases from this repository, or build the
+      Software from this unmodified source for your own Personal Use, and
+      install and run it for your own Personal Use.
+   c) Fork the repository on GitHub only to the extent the GitHub Terms of
+      Service require; such a fork gives no further rights under this License.
+
+3. What you MAY NOT do without the prior written permission of the copyright
+   holder
+   a) Modify, adapt, translate or create derivative works of the Software,
+      except private changes made only to run it on your own devices for your
+      own Personal Use, which you may not share with anyone.
+   b) Copy, redistribute, sell, rent, lend, sublicense or otherwise make the
+      Software, or any part or modified version of it, available to others.
+   c) Republish or upload the Software, its code, binaries, images, videos or
+      documentation to any other website, store, platform, repository or
+      service (including app stores, download sites, file-sharing sites and
+      mirrors).
+   d) Use the Software, or any part of it, for any commercial purpose,
+      including in a product or service, for paid work, for advertising, or
+      inside a business or organisation.
+   e) Remove or change this License, the copyright notice or any attribution.
+   f) Use the name "iPhone Desktop", or the name or likeness of the copyright
+      holder, to promote anything.
+
+4. Permission
+   Written permission can be requested by opening an issue on
+   https://github.com/m7ak/iphone-desktop. Permission exists only if it is
+   given in writing by the copyright holder.
+
+5. Termination
+   Any use outside this License ends all permissions immediately and
+   automatically. On termination you must stop using the Software and delete
+   all copies in your possession.
+
+6. Third-Party Components
+   The releases include separate programs and libraries made by others (for
+   example UxPlay, GStreamer, go-ios, WebDriverAgent and Electron). They are
+   NOT covered by this License. Each stays under its own license, listed in
+   THIRD_PARTY_NOTICES.md, and nothing in this License limits the rights those
+   licenses give you for those components.
+
+7. Trademarks
+   iPhone, iOS, AirPlay and Apple are trademarks of Apple Inc. This project is
+   not affiliated with, endorsed or sponsored by Apple Inc.
+
+8. No warranty and no liability
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+   COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+   WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+   IN CONNECTION WITH THE SOFTWARE OR THE USE OF OR OTHER DEALINGS IN THE
+   SOFTWARE. YOU USE IT AT YOUR OWN RISK, INCLUDING ANY EFFECT ON YOUR DEVICES,
+   DATA OR APPLE ACCOUNT.

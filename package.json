@@ -1,10 +1,10 @@
 {
   "name": "iphone-desktop",
   "productName": "iPhone Desktop",
-  "version": "1.0.1",
-  "description": "Mirror and control an iPhone 14 Pro inside a floating hardware frame on the Windows 11 desktop (UxPlay AirPlay receiver + ESP32 BLE HID bridge).",
+  "version": "1.1.0",
+  "description": "Mirror and control your iPhone from the Windows 11 desktop: floating iPhone frame, AirPlay mirroring at 60 fps, mouse and keyboard control over the USB cable.",
   "main": "main.js",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "scripts": {
     "start": "electron .",
@@ -32,7 +32,9 @@
       "main.js",
       "preload.js",
       "src/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      "!**/*.map"
     ],
     "asarUnpack": [
       "node_modules/@serialport/**"
@@ -58,6 +60,14 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.md"
       }
     ],
     "win": {
@@ -70,6 +80,10 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false
-    }
+    },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "compression": "maximum"
   }
 }

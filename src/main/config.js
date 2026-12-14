@@ -20,8 +20,9 @@ const DEFAULTS = {
   resolution: '',           // e.g. '1920x1080'; empty = UxPlay default
   extraUxplayArgs: [],      // advanced: appended verbatim
 
-  // Video source: 'airplay', 'usb' (WebDriverAgent MJPEG over the cable) or a capture device id
-  videoSource: 'airplay',
+  // Video source: 'auto' (AirPlay when mirroring, otherwise the USB picture), 'airplay',
+  // 'usb' (WebDriverAgent MJPEG over the cable) or a capture device id
+  videoSource: 'auto',
 
   // iPhone control: 'wda' = USB cable + WebDriverAgent (no extra hardware), 'esp32' = Bluetooth HID board
   controlBackend: 'wda',

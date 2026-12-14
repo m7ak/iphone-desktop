@@ -39,4 +39,5 @@ try {
   go build -trimpath -ldflags='-s -w' -o (Join-Path $out 'ios.exe') .
   if ($LASTEXITCODE) { throw 'go build failed' }
 } finally { Pop-Location }
+Copy-Item (Join-Path $work 'LICENSE') (Join-Path $out 'LICENSE-go-ios.txt') -Force
 Write-Host "OK: $(Join-Path $out 'ios.exe')"
