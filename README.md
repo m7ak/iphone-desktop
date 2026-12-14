@@ -78,6 +78,7 @@ With a free Apple ID, Apple lets sideloaded apps run for 7 days. When **Touch co
 
 Right-click the frame for the menu:
 - **Always on Top** and **Size** (50 / 75 / 100 %).
+- **Phone Style**: the body drawn around the screen. Choose iPhone 14 Pro, a flat modern Android, a classic keypad phone, an open flip phone or a QWERTY messenger. The keys on the keypad styles work: digits and letters type into the iPhone, and the round keys do Home, App Switcher, Control Center and Lock. The app remembers the style.
 - **Rotate**: automatic, portrait or landscape.
 - **Take Screenshot**, saved to `Pictures\iPhone Desktop`.
 - **Video Source**:
@@ -95,7 +96,8 @@ Right-click the frame for the menu:
 ## Speed
 
 - **Picture:** use AirPlay (**Video Source → Auto**). It runs at up to 60 fps, decoded by your graphics card, with very little delay. The cable picture is a fallback: the phone has to take screenshots, so it's limited to about 30 fps and is slower.
-- **Touches:** each click goes through Apple's automation service on the phone, which takes a short moment to perform it. It's fastest while AirPlay shows the picture, because the phone isn't busy taking screenshots then. The control log shows how long each command took (**right-click → iPhone Control → Open Control Log**).
+- **Touches:** since 1.2.0 the WebDriverAgent shipped with the app has a fast touch path. It sends the tap or swipe straight to iOS, without first asking the phone what is on screen, which used to take 1–3 seconds per click. **After updating from an older version, sideload the new `WebDriverAgent.ipa` once** (step 5); the old one still works, just slowly, and the control log says so.
+- What you still see as delay is the AirPlay picture (usually 100–200 ms) plus the length of the gesture itself. The control log shows how long each command took on the phone (**right-click → iPhone Control → Open Control Log**).
 
 ## Troubleshooting
 
@@ -123,6 +125,8 @@ Right-click the frame for the menu:
    - *Settings → Privacy & Security* → **Developer Mode** → On → repornire.
 5. **Pornire:** deschide iPhone Desktop și așteaptă **Touch control: ready**. Pentru imagine cu sunet, pe iPhone deschizi Control Center → **Screen Mirroring** → **iPhone Desktop**.
 6. **La 7 zile:** cât timp folosești un Apple ID gratuit, refaci pasul 3 în Sideloadly.
+7. **După actualizare la 1.2.0 sau mai nou:** refă o dată pasul 3 cu noul `WebDriverAgent.ipa`, ca atingerile să fie instant.
+8. **Alt design de telefon:** click dreapta pe ramă → **Phone Style**.
 
 ## License
 

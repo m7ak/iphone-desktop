@@ -9,6 +9,7 @@ const DEFAULTS = {
   scale: 0.75,              // 0.5 | 0.75 | 1.0 (fraction of the 100% design size)
   orientation: 'portrait',  // 'portrait' | 'landscape'
   autoRotate: true,         // follow the orientation of the mirrored video
+  skin: 'iphone',           // phone style: iphone | slab | keypad | flip | qwerty
   bounds: null,             // { x, y } last window position
 
   // AirPlay / UxPlay

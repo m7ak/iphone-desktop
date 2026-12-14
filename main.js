@@ -14,7 +14,15 @@ const { HidBridge } = require('./src/main/hid-bridge');
 const { WdaBridge } = require('./src/main/wda-bridge');
 
 // Design size of the window at 100% (see styles.css: --design-w / --design-h).
-const DESIGN = { w: 464, h: 918 };
+// Phone styles: design size of the whole drawing (the screen inside is always 392×850).
+const SKINS = {
+  iphone: { name: 'iPhone 14 Pro', w: 464, h: 918 },
+  slab:   { name: 'Modern Android (flat)', w: 452, h: 900 },
+  keypad: { name: 'Classic keypad phone', w: 500, h: 1400 },
+  flip:   { name: 'Flip phone (open)', w: 500, h: 1490 },
+  qwerty: { name: 'QWERTY messenger', w: 500, h: 1270 }
+};
+function design() { return SKINS[config.get('skin')] || SKINS.iphone; }
 const SCALES = [0.5, 0.75, 1.0];
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -35,9 +43,26 @@ function send(channel, payload) {
 }
 
 function windowSize() {
-  const s = config.get('scale');
-  const portrait = { w: Math.round(DESIGN.w * s), h: Math.round(DESIGN.h * s) };
+  const D = design();
+  const land = config.get('orientation') === 'landscape';
+  // never taller (or, turned sideways, wider) than the screen
+  let wa = screen.getPrimaryDisplay().workArea;
+  if (win && !win.isDestroyed()) wa = screen.getDisplayMatching(win.getBounds()).workArea;
+  const fit = land ? (wa.width * 0.95) / D.h : (wa.height * 0.95) / D.h;
+  const s = Math.min(config.get('scale'), fit);
+  const portrait = { w: Math.round(D.w * s), h: Math.round(D.h * s) };
   return config.get('orientation') === 'landscape' ? { w: portrait.h, h: portrait.w } : portrait;
+}
+
+function sendLayout() {
+  const D = design();
+  send('layout', { orientation: config.get('orientation'), scale: config.get('scale'), skin: SKINS[config.get('skin')] ? config.get('skin') : 'iphone', design: { w: D.w, h: D.h } });
+}
+
+function setSkin(id) {
+  if (!SKINS[id] || config.get('skin') === id) return;
+  config.set('skin', id);
+  applyWindowGeometry();
 }
 
 function applyWindowGeometry(keepCenter = true) {
@@ -54,7 +79,7 @@ function applyWindowGeometry(keepCenter = true) {
   x = Math.min(Math.max(x, wa.x - w + 80), wa.x + wa.width - 80);
   y = Math.min(Math.max(y, wa.y), wa.y + wa.height - 80);
   win.setBounds({ x, y, width: w, height: h });
-  send('layout', { orientation: config.get('orientation'), scale: config.get('scale') });
+  sendLayout();
 }
 
 function createWindow() {
@@ -96,7 +121,7 @@ function createWindow() {
   win.on('moved', saveBounds);
   win.on('closed', () => { win = null; });
   win.webContents.on('did-finish-load', () => {
-    send('layout', { orientation: config.get('orientation'), scale: config.get('scale') });
+    sendLayout();
     send('settings', config.all());
     send('uxplay-state', { state: uxplay.state, error: uxplay.lastError, name: config.get('receiverName'), port: uxplay.port });
     sendControlStatus();
@@ -210,6 +235,12 @@ function showContextMenu() {
         { label: 'Screen only', click: () => send('request-screenshot', {}) },
         { label: 'With iPhone frame', click: () => screenshotFramed() }
       ]
+    },
+    {
+      label: 'Phone Style',
+      submenu: Object.entries(SKINS).map(([id, sk]) => ({
+        label: sk.name, type: 'radio', checked: (SKINS[config.get('skin')] ? config.get('skin') : 'iphone') === id, click: () => setSkin(id)
+      }))
     },
     {
       label: 'Video Source',
@@ -337,6 +368,16 @@ function registerIpc() {
     applyWindowGeometry();
   });
   ipcMain.on('restart-mirroring', () => restartMirroring());
+  // keys drawn on the keypad / QWERTY / flip phone styles
+  ipcMain.on('phone-key', (_e, a) => {
+    if (!wda || !useWda() || !config.get('controlEnabled')) return;
+    const map = {
+      home: () => wda.button('home'), lock: () => wda.lock(), appSwitcher: () => wda.appSwitcher(),
+      controlCenter: () => wda.controlCenter(), notifications: () => wda.notifications(),
+      volumeUp: () => wda.button('volumeUp'), volumeDown: () => wda.button('volumeDown')
+    };
+    if (map[a]) map[a]();
+  });
   ipcMain.on('quit', () => app.quit());
 
   // input from the renderer (normalized coordinates in the current orientation)

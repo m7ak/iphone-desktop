@@ -1,7 +1,7 @@
 {
   "name": "iphone-desktop",
   "productName": "iPhone Desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Mirror and control your iPhone from the Windows 11 desktop: floating iPhone frame, AirPlay mirroring at 60 fps, mouse and keyboard control over the USB cable.",
   "main": "main.js",
   "license": "SEE LICENSE IN LICENSE",

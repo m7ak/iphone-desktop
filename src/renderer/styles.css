@@ -283,3 +283,128 @@ html, body {
   z-index: 100; cursor: pointer;
   -webkit-app-region: no-drag;
 }
+
+/* ===================== phone styles =====================
+   The screen stays 392×850 design px in every style (the mirrored picture and
+   the touch mapping never change); only the body drawn around it does.        */
+.punch-hole, .skin-extra { display: none; }
+.skin-extra { position: absolute; inset: 0; pointer-events: none; }
+.stage:not([data-skin="iphone"]):not([data-skin=""]) .btn,
+.stage:not([data-skin="iphone"]):not([data-skin=""]) .antenna,
+.stage:not([data-skin="iphone"]):not([data-skin=""]) .frame-edge,
+.stage:not([data-skin="iphone"]):not([data-skin=""]) .island { display: none; }
+.stage[data-skin="iphone"] .skin-extra { display: none; }
+.stage:not([data-skin="iphone"]) .skin-extra { display: block; }
+
+/* keys */
+.pk {
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+  border: 0; outline: 0; cursor: pointer;
+  font: 600 22px/1 "Segoe UI", system-ui, sans-serif;
+  color: #1d1d20;
+  background: linear-gradient(180deg, #fbfbfd, #d6d7dc);
+  box-shadow: 0 2px 0 #8d8f96, 0 3px 6px rgba(0,0,0,.35), inset 0 1px 0 #fff;
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+}
+.pk:active { transform: translateY(2px); box-shadow: 0 0 0 #8d8f96, 0 1px 3px rgba(0,0,0,.35), inset 0 1px 0 #fff; }
+.pk.on { background: linear-gradient(180deg, #cfe3ff, #9cc4ff); }
+
+.earpiece {
+  position: absolute; left: 50%; top: 34px; width: 92px; height: 10px; margin-left: -46px;
+  border-radius: 5px; background: repeating-linear-gradient(90deg, #1a1a1c 0 4px, #3b3b40 4px 7px);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.4);
+}
+.lower { position: absolute; left: 30px; right: 30px; }
+
+/* navigation cluster: soft keys, round d-pad with OK (= Home), call / end */
+.nav { position: relative; height: 104px; margin-bottom: 12px; }
+.nav .soft { position: absolute; top: 6px; width: 92px; height: 30px; border-radius: 15px; }
+.nav .soft-l { left: 6px; }  .nav .soft-r { right: 6px; }
+.nav .call, .nav .end { position: absolute; bottom: 4px; width: 92px; height: 40px; border-radius: 20px; font-size: 22px; color: #fff; }
+.nav .call { left: 6px;  background: linear-gradient(180deg, #46d36a, #1e9a3c); box-shadow: 0 2px 0 #13652a, 0 3px 6px rgba(0,0,0,.35); }
+.nav .end  { right: 6px; background: linear-gradient(180deg, #ff6259, #c4241b); box-shadow: 0 2px 0 #7e1510, 0 3px 6px rgba(0,0,0,.35); }
+.nav .end span { display: inline-block; transform: rotate(135deg); }
+.dpad {
+  position: absolute; left: 50%; top: 0; width: 104px; height: 104px; margin-left: -52px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #f4f5f8, #b9bbc2 70%, #8e9097);
+  box-shadow: 0 3px 8px rgba(0,0,0,.45), inset 0 1px 0 #fff;
+}
+.dpad .ok { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; }
+
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
+.keypad .pk { height: 40px; border-radius: 20px; }
+
+/* ---- Modern Android (flat): thin even bezels, punch-hole camera ---- */
+.stage[data-skin="slab"] .device {
+  width: 420px; height: 868px; border-radius: 46px;
+  background: linear-gradient(180deg, #3a4452, #262d37 50%, #3a4452);
+  box-shadow: 0 0 0 1px #0c0f14, inset 0 0 0 1px rgba(255,255,255,.22), inset 0 0 0 3px #1b2028, 0 18px 30px -8px rgba(0,0,0,.55), 0 4px 10px rgba(0,0,0,.35);
+}
+.stage[data-skin="slab"] .bezel { inset: 4px; border-radius: 42px; }
+.stage[data-skin="slab"] .screen { left: 10px; top: 5px; border-radius: 36px; }
+.stage[data-skin="slab"] .punch-hole {
+  display: block; position: absolute; left: 50%; top: 14px; width: 13px; height: 13px; margin-left: -6.5px;
+  border-radius: 50%; background: radial-gradient(circle at 35% 35%, #2b3550, #05060a 70%); z-index: 60; pointer-events: none;
+}
+.side-key { position: absolute; right: -3px; width: 4px; border-radius: 2px; background: linear-gradient(270deg, #1b1f26, #6a7484 45%, #39404b); }
+.side-key.k1 { top: 170px; height: 96px; }
+.side-key.k2 { top: 300px; height: 56px; }
+
+/* ---- Classic keypad phone: silver plastic, screen on top, keypad below ---- */
+.stage[data-skin="keypad"] .device {
+  width: 468px; height: 1368px; border-radius: 74px 74px 110px 110px;
+  background:
+    linear-gradient(90deg, rgba(255,255,255,.35), rgba(255,255,255,0) 8%, rgba(255,255,255,0) 92%, rgba(0,0,0,.15)),
+    linear-gradient(180deg, #e4e6ea, #b7bac2 45%, #cfd2d8 75%, #a8abb3);
+  box-shadow: 0 0 0 1px #6d7078, inset 0 0 0 2px rgba(255,255,255,.6), 0 18px 30px -8px rgba(0,0,0,.55), 0 4px 10px rgba(0,0,0,.35);
+}
+.stage[data-skin="keypad"] .bezel { inset: auto; left: 22px; top: 70px; width: 424px; height: 890px; border-radius: 28px; box-shadow: inset 0 0 0 2px #000, 0 1px 0 rgba(255,255,255,.7); }
+.stage[data-skin="keypad"] .screen { left: 16px; top: 20px; border-radius: 8px; }
+.stage[data-skin="keypad"] .lower { top: 984px; }
+
+/* ---- Flip phone (open): metallic lid with the screen, hinge, keypad half ---- */
+.stage[data-skin="flip"] .device {
+  width: 468px; height: 1458px; border-radius: 70px 70px 96px 96px;
+  background:
+    linear-gradient(180deg, transparent 0 1000px, #2a0d12 1000px 1044px, transparent 1044px),
+    linear-gradient(90deg, rgba(255,255,255,.25), rgba(255,255,255,0) 10%, rgba(255,255,255,0) 90%, rgba(0,0,0,.25)),
+    linear-gradient(180deg, #8e2a36, #5d1520 40%, #7a2230 70%, #4a0f18);
+  box-shadow: 0 0 0 1px #2a080d, inset 0 0 0 2px rgba(255,255,255,.25), 0 18px 30px -8px rgba(0,0,0,.55), 0 4px 10px rgba(0,0,0,.35);
+}
+.stage[data-skin="flip"] .bezel { inset: auto; left: 22px; top: 70px; width: 424px; height: 890px; border-radius: 30px; }
+.stage[data-skin="flip"] .screen { left: 16px; top: 20px; border-radius: 10px; }
+.stage[data-skin="flip"] .hinge {
+  position: absolute; left: 30px; right: 30px; top: 994px; height: 56px; border-radius: 28px;
+  background: linear-gradient(180deg, #3a1118, #8a2b38 35%, #c0505f 50%, #6c1d29 70%, #2a0a10);
+  box-shadow: 0 4px 10px rgba(0,0,0,.5);
+}
+.stage[data-skin="flip"] .lower { top: 1072px; }
+
+/* ---- QWERTY messenger: glossy black, screen on top, keyboard below ---- */
+.stage[data-skin="qwerty"] .device {
+  width: 468px; height: 1238px; border-radius: 52px;
+  background:
+    linear-gradient(90deg, rgba(255,255,255,.18), rgba(255,255,255,0) 7%, rgba(255,255,255,0) 93%, rgba(255,255,255,.1)),
+    linear-gradient(180deg, #2c2c30, #111114 40%, #19191c 80%, #0b0b0d);
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 2px rgba(255,255,255,.12), 0 18px 30px -8px rgba(0,0,0,.55), 0 4px 10px rgba(0,0,0,.35);
+}
+.stage[data-skin="qwerty"] .bezel { inset: auto; left: 22px; top: 58px; width: 424px; height: 890px; border-radius: 18px; }
+.stage[data-skin="qwerty"] .screen { left: 16px; top: 20px; border-radius: 6px; }
+.stage[data-skin="qwerty"] .earpiece { top: 26px; background: repeating-linear-gradient(90deg, #000 0 4px, #333 4px 7px); }
+.stage[data-skin="qwerty"] .lower { top: 962px; left: 24px; right: 24px; }
+.qnav { display: flex; justify-content: space-between; align-items: center; height: 46px; margin-bottom: 8px; }
+.qnav .pk { width: 110px; height: 34px; border-radius: 17px; background: linear-gradient(180deg, #3b3b40, #1a1a1d); box-shadow: 0 2px 0 #000, inset 0 1px 0 rgba(255,255,255,.15); }
+.qnav .call { background: linear-gradient(180deg, #2fa84f, #156b2e); }
+.qnav .end { background: linear-gradient(180deg, #d83a32, #861b15); }
+.qnav .track { width: 64px; height: 40px; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #5a5a62, #1d1d21 70%); }
+.qwerty { display: grid; gap: 7px; }
+.qrow { display: flex; gap: 5px; justify-content: center; }
+.qrow .pk {
+  flex: 0 0 37px; height: 42px; border-radius: 9px; font-size: 17px; text-transform: uppercase; color: #f2f2f5;
+  background: linear-gradient(180deg, #4a4a50, #232327); box-shadow: 0 2px 0 #000, 0 3px 5px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.18);
+}
+.qrow .pk.wide { flex-basis: 56px; font-size: 15px; text-transform: none; }
+.qrow .pk.space { flex-basis: 220px; font-size: 13px; text-transform: none; color: #bbb; }
+.qrow .pk.on { background: linear-gradient(180deg, #3f6fb8, #1f3f75); }

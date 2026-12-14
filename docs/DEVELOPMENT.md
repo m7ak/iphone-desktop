@@ -17,7 +17,7 @@ iPhone ──AirPlay (Wi-Fi)──▶ uxplay.exe ──RTP/H.264 on 127.0.0.1─
 | AirPlay receiver | [UxPlay](https://github.com/FDH2/UxPlay) (1.74-dev, built-in mDNS, no Bonjour), started with `-vrtp`, so the decrypted H.264 goes as RTP to 127.0.0.1 |
 | Video | `src/main/rtp-h264.js` reassembles H.264 frames (RFC 6184); the renderer decodes them with the hardware `VideoDecoder` (WebCodecs, `optimizeForLatency`) onto a low-latency canvas |
 | Audio | Played by UxPlay through WASAPI |
-| Touch control (default) | `src/main/wda-bridge.js` drives [go-ios](https://github.com/danielpaulus/go-ios) to open the iOS 17+ developer tunnel (user space, no admin), mount the developer disk image and launch [WebDriverAgent](https://github.com/appium/WebDriverAgent). Clicks, drags and wheel become W3C touch actions; typing goes to `/wda/keys` |
+| Touch control (default) | `src/main/wda-bridge.js` drives [go-ios](https://github.com/danielpaulus/go-ios) to open the iOS 17+ developer tunnel (user space, no admin), mount the developer disk image and launch [WebDriverAgent](https://github.com/appium/WebDriverAgent). Clicks, drags and wheel go to `POST /fast/touch`, a route added by `scripts/wda-patch/FBTouchActionCommands.m` that builds an `XCSynthesizedEventRecord` directly and skips the accessibility queries the stock `/actions` handler makes for every point (those cost 1–3 s per gesture). If the installed WDA lacks the route, the bridge falls back to W3C `/actions`. Typing goes to `/wda/keys` |
 | go-ios patch | `scripts/build-go-ios.ps1` builds `ios.exe` from go-ios v1.3.2 and adds Apple's root CA (fingerprint-checked) to the client that asks `gs.apple.com` to sign the developer image. Without it, many Windows PCs fail with `x509: certificate signed by unknown authority` |
 | Video source "Auto" | AirPlay while the phone mirrors (60 fps, sound); otherwise WebDriverAgent's MJPEG stream over the cable. The MJPEG stream is stopped while AirPlay runs, so the phone's CPU goes to handling touches |
 | Touch control (optional) | ESP32 board acting as a Bluetooth keyboard + mouse (`firmware/esp32-ble-hid`, `src/main/hid-bridge.js`) |
@@ -99,6 +99,17 @@ UxPlay and GStreamer from `vendor\uxplay` are bundled, so the target PC does not
 
 For USB control, also run `npm run setup:usb`, then `scripts\build-go-ios.ps1` (needs [Go](https://go.dev)).
 
+## Patched WebDriverAgent
+
+CI builds WebDriverAgent (`WDA_REF` in `.github/workflows/build-windows.yml`) unsigned on a macOS runner with `scripts/wda-patch/FBTouchActionCommands.m` copied over the stock file, and the Windows job ships that IPA. The patch adds two session-less routes:
+
+- `POST /fast/touch` with `{points:[{x,y,t}], orientation}`: one finger path, `t` in ms from the start, coordinates in portrait screen points.
+- `GET /fast/orientation`: `{interfaceOrientation, width, height}` of the front app, read when the picture turns landscape.
+
+## Phone styles
+
+`SKINS` in `main.js` lists each style's design size; the renderer draws the body with `.stage[data-skin=…]` rules in `styles.css` and the keys from `SKIN_EXTRA` in `renderer.js`. Every style keeps the 392×850 screen, so the video and touch mapping don't change.
+
 ## Settings file (`%APPDATA%\iPhone Desktop\settings.json`)
 
 | Setting | Values / effect |
@@ -112,6 +123,7 @@ For USB control, also run `npm run setup:usb`, then `scripts\build-go-ios.ps1` (
 | `rehomeEachClick` | `true` (default) homes the pointer before every click: most accurate. `false` is faster but can drift |
 | `stepCounts`, `stepIntervalMs` | Pointer step speed. Recalibrate after changing them |
 | `ctrlAsCommand` | Map Windows Ctrl to iOS ⌘ |
+| `skin` | Phone style: `iphone` (default), `slab`, `keypad`, `flip`, `qwerty` |
 | `videoSource` | `auto` (default), `airplay`, `usb`, or a capture device id |
 | `controlBackend` | `wda` (USB cable, default) or `esp32` |
 

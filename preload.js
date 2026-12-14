@@ -26,5 +26,6 @@ contextBridge.exposeInMainWorld('iphone', {
   pointer: (ev) => ipcRenderer.send('hid-pointer', ev),
   key: (ev) => ipcRenderer.send('hid-key', ev),
   type: (text) => ipcRenderer.send('hid-type', text),
+  phoneKey: (action) => ipcRenderer.send('phone-key', String(action)),
   calibrationClick: (p) => ipcRenderer.send('calibration-click', p)
 });

@@ -22,17 +22,81 @@ const state = {
 
 // ---------------- layout ----------------
 
+state.design = { w: 464, h: 918 };
+state.skin = 'iphone';
+
 function applyScale() {
   const landscape = state.orientation === 'landscape';
-  const k = landscape ? window.innerWidth / 918 : window.innerWidth / 464;
-  document.documentElement.style.setProperty('--k', String(k));
+  const k = landscape ? window.innerWidth / state.design.h : window.innerWidth / state.design.w;
+  const root = document.documentElement.style;
+  root.setProperty('--k', String(k));
+  root.setProperty('--design-w', state.design.w + 'px');
+  root.setProperty('--design-h', state.design.h + 'px');
   stage.classList.toggle('landscape', landscape);
   stage.classList.toggle('portrait', !landscape);
 }
 window.addEventListener('resize', applyScale);
 
-window.iphone.on('layout', ({ orientation }) => {
+// ---------------- phone styles ----------------
+// Keys are real buttons: digits and letters type into the iPhone, the round keys
+// do Home / App Switcher / Lock.
+const KEYPAD_ROWS = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['*', '0', '#']];
+const QWERTY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+function keyBtn(label, attrs, cls = '') {
+  return `<button class="pk ${cls}" ${attrs} tabindex="-1"><span>${label}</span></button>`;
+}
+function navCluster() {
+  return `<div class="nav">
+    ${keyBtn('', 'data-action="appSwitcher" title="App Switcher"', 'soft soft-l')}
+    <div class="dpad">${keyBtn('', 'data-action="home" title="Home"', 'ok')}</div>
+    ${keyBtn('', 'data-action="controlCenter" title="Control Center"', 'soft soft-r')}
+    ${keyBtn('&#9990;', 'data-action="appSwitcher" title="App Switcher"', 'call')}
+    ${keyBtn('&#9990;', 'data-action="lock" title="Lock"', 'end')}
+  </div>`;
+}
+function keypadGrid() {
+  return '<div class="keypad">' + KEYPAD_ROWS.map(r => r.map(k => keyBtn(k, `data-type="${k}"`)).join('')).join('') + '</div>';
+}
+function qwertyBoard() {
+  const rows = QWERTY_ROWS.map(r => '<div class="qrow">' + [...r].map(c => keyBtn(c, `data-type="${c}"`)).join('') + '</div>');
+  rows[2] = rows[2].replace('<div class="qrow">', '<div class="qrow">' + keyBtn('&#8679;', 'data-shift="1" title="Shift"', 'wide')) .replace(/<\/div>$/, keyBtn('&#9003;', 'data-special="bs" title="Backspace"', 'wide') + '</div>');
+  rows.push('<div class="qrow">' + keyBtn('123', 'data-type="1"', 'wide') + keyBtn('space', 'data-type=" "', 'space') + keyBtn('&#8629;', 'data-special="enter" title="Enter"', 'wide') + '</div>');
+  return `<div class="qnav">${keyBtn('', 'data-action="appSwitcher"', 'call')}${keyBtn('', 'data-action="home"', 'track')}${keyBtn('', 'data-action="lock"', 'end')}</div><div class="qwerty">${rows.join('')}</div>`;
+}
+const SKIN_EXTRA = {
+  iphone: '',
+  slab: '<div class="side-key k1"></div><div class="side-key k2"></div>',
+  keypad: `<div class="earpiece"></div><div class="lower">${navCluster()}${keypadGrid()}</div>`,
+  flip: `<div class="earpiece"></div><div class="hinge"></div><div class="lower">${navCluster()}${keypadGrid()}</div>`,
+  qwerty: `<div class="earpiece"></div><div class="lower">${qwertyBoard()}</div>`
+};
+let shiftOn = false;
+function applySkin(skin) {
+  if (skin === state.skin && $('skinExtra').dataset.ready) return;
+  state.skin = skin;
+  stage.dataset.skin = skin;
+  $('skinExtra').innerHTML = SKIN_EXTRA[skin] || '';
+  $('skinExtra').dataset.ready = '1';
+}
+$('skinExtra').addEventListener('mousedown', (e) => e.stopPropagation());
+$('skinExtra').addEventListener('click', (e) => {
+  const b = e.target.closest('.pk');
+  if (!b) return;
+  e.preventDefault();
+  if (b.dataset.shift) { shiftOn = !shiftOn; b.classList.toggle('on', shiftOn); return; }
+  if (b.dataset.action) { window.iphone.phoneKey(b.dataset.action); return; }
+  if (b.dataset.special) { window.iphone.type(b.dataset.special === 'bs' ? '\b' : '\n'); return; }
+  if (b.dataset.type !== undefined) {
+    let t = b.dataset.type;
+    if (shiftOn && t.length === 1) { t = t.toUpperCase(); shiftOn = false; $('skinExtra').querySelectorAll('[data-shift]').forEach(x => x.classList.remove('on')); }
+    window.iphone.type(t);
+  }
+});
+
+window.iphone.on('layout', ({ orientation, skin, design }) => {
   state.orientation = orientation;
+  if (design && design.w && design.h) state.design = design;
+  applySkin(skin || 'iphone');
   applyScale();
 });
 
